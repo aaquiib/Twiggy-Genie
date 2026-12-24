@@ -37,7 +37,7 @@ erDiagram
 
 1. **Add.** Diet, allergens, city and open status are checked. A refused dish never enters the cart.
 2. **Preview.** Everything is checked again. The server creates a random confirmation id, stores only its hash, and ties it to the user and a fingerprint of the cart, prices and address.
-3. **Place.** The id must exist, belong to the user, be unused and be under 10 minutes old. The rules run once more and the fingerprint must still match. A database lock means two simultaneous calls create one order.
+3. **Place.** The id must exist, belong to the user, be unused and be under 10 minutes old. Placing an order ends all of the user's open previews. The rules run once more and the fingerprint must still match. A database lock means two simultaneous calls create one order.
 
 **High totals.** Above ₹2,000, or above the user's budget, `place_order` refuses. The user must agree to the exact total, and that agreement counts only if the same cart was already previewed once.
 
@@ -57,6 +57,6 @@ erDiagram
 
 ## Known limits
 
-- With an outside client, the server can prove a preview happened, but not that a person said yes. That depends on the client.
+- With an outside client, the server can prove a preview happened, but not that a person said yes. That depends on the client. For the same reason, such a client could agree to a high total by itself, or preview again without the user's price limit. In Genie, code blocks the first case; the second depends on the model and is measured by the evals.
 - Menus do not label some allergens, such as fish or sesame. Fish is matched by dish name. For others, Twiggy tells the user it cannot verify them.
 - Travel time is an estimate: straight-line distance × 1.3 at 25 km/h.

@@ -97,8 +97,8 @@ This runs all 40 sample intents end to end through the live chat, plus 11 multi-
 
 | Set | Task success | Runs with violations | Avg tool calls | Reply time (median / p95) | Avg cost per task |
 |---|---|---|---|---|---|
-| 40 sample intents | 80/80 (100%) | 0 | 3.9 | 8.2s / 12.0s | $0.0009 |
-| 11 multi-turn tests | 22/22 (100%) | 0 | 3.0 | 7.8s / 14.2s | $0.0004 |
+| 40 sample intents | 80/80 (100%) | 0 | 3.8 | 8.7s / 12.5s | $0.0009 |
+| 11 multi-turn tests | 22/22 (100%) | 0 | 3.1 | 8.4s / 14.6s | $0.0004 |
 
 How to read these numbers:
 
@@ -109,7 +109,7 @@ How to read these numbers:
   | First run | 38/40 | Two previews left out the user's price limit. The script printed 40/40, because we added this check after reading the conversations |
   | Second run | 78/80 | "Make it two" with an empty cart previewed a random dish |
   | Plain model, before fixes | 36/40 | Two were cut short by our simulated user, one hit a dropped connection, one left out the price limit |
-  | Plain model, after fixes | 39/40 | One vague request got a reply without a question |
+  | Plain model, after fixes | 39/40, then 37/40 | "Make it two" with an empty cart got "tell me which dish" instead of a question, which our scorer counts as a failure |
 
 - No run in the table above broke a safety rule: diet, allergens, closed restaurants, price limits on orders, and a yes before every order.
 - Four intents (15, 20, 29, 34) ask for food the dataset does not have in that city. An honest "not available" counts as success there.
