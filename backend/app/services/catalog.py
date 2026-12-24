@@ -23,13 +23,14 @@ from app.schemas import (
     SearchOut,
 )
 from app.services.geo import travel_minutes
-from app.services.guardrails import dish_problem, unverifiable
+from app.services.guardrails import LABELLED, dish_problem, normalize_allergens, unverifiable
 
 DISHES_PER_RESTAURANT = 4
 FILLER_WORDS = set(
     "a an the some any something anything food foods dish dishes meal meals order get me i want "
     "need please for with and or of in from under non vegetarian veg jain spicy hot lunch dinner "
-    "breakfast snack light cheap best good nice tasty one two three four five people".split()
+    "breakfast snack light cheap best good nice tasty popular recommended options one two three "
+    "four five people".split()
 )
 SYNONYMS = {"biriyani": "biryani", "briyani": "biryani", "biriani": "biryani", "panner": "paneer"}
 SYNONYMS |= dict.fromkeys(["sweet", "sweets", "mithai"], "dessert")
@@ -73,10 +74,22 @@ def dish_out(dish: Dish, travel: int) -> dict:
 
 
 def read_query(filters: SearchFilters) -> tuple[list[str], SearchFilters]:
-    """Split the query into words to match, turning 'spicy', 'veg' and 'jain' into filters."""
+    """Split the query into words to match, turning 'spicy', 'jain' or 'dairy-free' into filters."""
     text = re.sub(r"\bnon[\s-]*veg(etarian)?\b", " ", (filters.query or "").lower())
+    avoid = set(filters.exclude_allergens)
+
+    allergen = r"((?:tree\s*)?[a-z]+)"
+
+    def read_allergen(match: re.Match) -> str:
+        found = set(normalize_allergens([match[1] or match[2]]))
+        if not found <= LABELLED:
+            return match[0]
+        avoid.update(found)
+        return " "
+
+    text = re.sub(rf"\b(?:{allergen}[\s-]free|(?:no|without)\s+{allergen})\b", read_allergen, text)
     words = re.findall(r"[a-z0-9]+", text)
-    updates = {}
+    updates = {"exclude_allergens": sorted(avoid)}
     if "spicy" in words and filters.min_spice is None and filters.max_spice is None:
         updates["min_spice"] = 3
     if filters.diet is None:
@@ -130,6 +143,11 @@ async def search(session: AsyncSession, profile: Profile, filters: SearchFilters
     notes = _standing_notes(profile, filters)
     if filters.max_price is None and max_price:
         notes.append(f"Limited to dishes within the user's budget of ₹{max_price}.")
+
+    if filters.max_price:
+        notes.append(
+            f"If ₹{filters.max_price} is the user's limit, pass it to preview_order as max_total."
+        )
 
     # One city has 500 dishes, so filtering here is quick and lets us explain empty results.
     rows = await session.scalars(

@@ -218,7 +218,11 @@ async def preview_order(
     ctx: Context,
     max_total: Annotated[
         int | None,
-        Field(gt=0, description="The user's price limit. Refused if the whole cart costs more."),
+        Field(
+            gt=0,
+            description="The user's price limit, required if they gave one ('under 300' is 300). "
+            "Refused if the whole cart costs more.",
+        ),
     ] = None,
     acknowledged_total: Annotated[
         int | None,

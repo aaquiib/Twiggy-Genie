@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.config import get_settings
-from app.services.catalog import is_accepting_orders
+from app.schemas import SearchFilters
+from app.services.catalog import is_accepting_orders, read_query
 from app.services.geo import CITY_CENTRES, travel_minutes
 
 DATA = Path(__file__).parent.parent / "data"
@@ -141,3 +142,18 @@ def test_hours_past_midnight(monkeypatch):
     late = SimpleNamespace(is_open=True, open_hours="18:00-02:00")
     for hour, expected in ((1, True), (3, False), (17, False), (20, True)):
         assert is_accepting_orders(late, datetime(2026, 12, 24, hour)) is expected
+
+
+@pytest.mark.parametrize(
+    ("query", "terms", "avoid"),
+    [
+        ("dairy-free dessert", ["dessert"], ["dairy"]),
+        ("jain gluten free food", [], ["gluten"]),
+        ("tree nut free sweets", ["dessert"], ["tree_nut"]),
+        ("noodles without soy", ["noodle"], ["soy"]),
+        ("dosa no onion", ["dosa", "no", "onion"], []),  # not an allergen, so not a filter
+    ],
+)
+def test_allergens_in_the_query_become_filters(query, terms, avoid):
+    found, filters = read_query(SearchFilters(query=query))
+    assert (found, filters.exclude_allergens) == (terms, avoid)

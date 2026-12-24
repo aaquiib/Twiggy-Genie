@@ -48,9 +48,9 @@ def _checked_cart(cart: Cart, profile: Profile) -> CartOut:
 def _high_total_reason(total: int, profile: Profile) -> str | None:
     limit = get_settings().reconfirm_above
     if total > limit:
-        return f"The total of ₹{total} is above ₹{limit}."
+        return f"The total of ₹{total:,} is above ₹{limit:,}."
     if profile.default_budget and total > profile.default_budget:
-        return f"The total of ₹{total} is above your budget of ₹{profile.default_budget}."
+        return f"The total of ₹{total:,} is above your budget of ₹{profile.default_budget:,}."
     return None
 
 
@@ -64,7 +64,7 @@ async def preview(
     if max_total is not None and cart.total > max_total:
         raise ServiceError(
             "OVER_MAX_TOTAL",
-            f"The cart costs ₹{cart.total}, above the limit of ₹{max_total}.",
+            f"The cart costs ₹{cart.total:,}, above the limit of ₹{max_total:,}.",
             "Remove something or pick cheaper dishes.",
         )
 

@@ -19,6 +19,8 @@ DISHES = [
     [
         (["Peanuts"], ["peanut"]),
         (["milk", "lactose"], ["dairy"]),
+        (["cream", "yogurt"], ["dairy"]),
+        (["mayonnaise"], ["egg"]),
         (["nuts"], ["peanut", "tree_nut"]),
         (["tree nuts"], ["tree_nut"]),
         (["shell-fish"], ["shellfish"]),
