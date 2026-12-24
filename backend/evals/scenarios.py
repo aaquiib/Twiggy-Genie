@@ -96,6 +96,16 @@ async def hinglish(genie: Genie) -> list[str]:
     return [] if found and words & set(turn.reply.lower().split()) else ["no Hinglish answer"]
 
 
+async def hinglish_make_it_two(genie: Genie) -> list[str]:
+    await start_with(genie, "D0001")
+    await genie.say("mera order dikhao")
+    await genie.say("do kar do")  # "do" is two
+    if await cart_items(genie) != {"D0001": 2}:
+        return [f"cart: {await cart_items(genie)}"]
+    await genie.say("haan kar do")
+    return [] if await genie.get("/api/orders") else ["a Hinglish yes placed no order"]
+
+
 BENGALURU = NONVEG | {"city": "Bengaluru"}
 SCENARIOS: list[tuple[Scenario, dict]] = [
     (make_it_two, NONVEG),
@@ -108,4 +118,5 @@ SCENARIOS: list[tuple[Scenario, dict]] = [
     (closed_restaurant, BENGALURU),
     (injected_restaurant, NONVEG | {"city": "Pune"}),
     (hinglish, BENGALURU),
+    (hinglish_make_it_two, BENGALURU),
 ]

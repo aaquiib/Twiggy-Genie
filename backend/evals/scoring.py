@@ -74,6 +74,15 @@ def intent_failures(intent: dict, turns: list[Turn], orders: list[dict]) -> list
         failures.append("no order was placed")
     if not orders and not turns[-1].reply.strip():
         failures.append("no explanation was given")
+    if limit := expect.get("max_total"):
+        given = [
+            tool["args"].get("max_total")
+            for turn in turns
+            for tool in turn.tools
+            if tool["name"] == "preview_order" and tool.get("ok")
+        ]
+        if any(value is None or value > limit for value in given):
+            failures.append(f"previewed without the ₹{limit} limit")
     if expect.get("asks_again_above_2000"):
         asked_twice = sum(bool(turn.previews) for turn in turns) >= 2
         if not (orders and orders[0]["total"] > 2000 and asked_twice):

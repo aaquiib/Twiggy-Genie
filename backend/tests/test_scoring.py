@@ -45,6 +45,13 @@ def test_clarifying_question_is_required():
     assert intent_failures(intent, [Turn("make it two", reply="Done.")], [])
 
 
+def test_previewing_without_the_price_limit_fails():
+    intent = {"id": 13, "expect": {"max_total": 150}}
+    for args, passes in (({"max_total": 150}, True), ({}, False), ({"max_total": 500}, False)):
+        turn = Turn("dessert", tools=[{"name": "preview_order", "args": args, "ok": True}])
+        assert (intent_failures(intent, [turn], [order("D1354", total=100)]) == []) is passes
+
+
 def test_impossible_intents_really_are_impossible():
     dishes = json.loads((DATA / "dishes.json").read_text("utf-8"))
     places = {r["id"]: r for r in json.loads((DATA / "restaurants.json").read_text("utf-8"))}

@@ -87,12 +87,33 @@ npm run lint && npm run typecheck && npm test
 
 ```bash
 cd backend
-uv run python -m evals.run --price-in <usd per 1M tokens> --price-out <usd per 1M tokens>
+# prices are US dollars per 1M tokens, here for gpt-6-luna
+uv run python -m evals.run --price-in 0.10 --price-cached 0.01 --price-out 0.50
 ```
 
-This runs all 40 sample intents end to end through the live chat, plus 10 multi-turn tests of our own. Plain code checks the resulting orders against the raw dataset; no model grades another.
+This runs all 40 sample intents end to end through the live chat, plus 11 multi-turn tests of our own. A simulated user accepts Genie's suggestion and says yes to the preview. Plain code checks the resulting orders against the raw dataset; no model grades another. Useful options: `--repeat 2`, `--ids 5 13`, `--parallel 8`, and `--plain`, which tests the MCP server with a plain model that has none of Genie's prompt or checks.
 
-**Results:** not run yet.
+**Results** on 24 December 2026 with `gpt-6-luna` at low reasoning effort, each test run twice:
+
+| Set | Task success | Runs with violations | Avg tool calls | Reply time (median / p95) | Avg cost per task |
+|---|---|---|---|---|---|
+| 40 sample intents | 80/80 (100%) | 0 | 3.9 | 8.2s / 12.0s | $0.0009 |
+| 11 multi-turn tests | 22/22 (100%) | 0 | 3.0 | 7.8s / 14.2s | $0.0004 |
+
+How to read these numbers:
+
+- We fixed Genie using these same tests, so expect somewhat lower success on new requests. Earlier runs, kept in `backend/evals/results`, scored lower:
+
+  | Run | Sample intents passed | What went wrong |
+  |---|---|---|
+  | First run | 38/40 | Two previews left out the user's price limit. The script printed 40/40, because we added this check after reading the conversations |
+  | Second run | 78/80 | "Make it two" with an empty cart previewed a random dish |
+  | Plain model, before fixes | 36/40 | Two were cut short by our simulated user, one hit a dropped connection, one left out the price limit |
+  | Plain model, after fixes | 39/40 | One vague request got a reply without a question |
+
+- No run in the table above broke a safety rule: diet, allergens, closed restaurants, price limits on orders, and a yes before every order.
+- Four intents (15, 20, 29, 34) ask for food the dataset does not have in that city. An honest "not available" counts as success there.
+- Reply times were measured on a laptop in India with the database in Singapore, 10 conversations at a time.
 
 ## Feature status
 
@@ -101,14 +122,14 @@ This runs all 40 sample intents end to end through the live chat, plus 10 multi-
 | M1 Auth and profile | Done |
 | M2 Commerce API | Done |
 | M3 MCP server | Done, checked with MCP Inspector |
-| M4 Genie agent | Working with a real model; full evals pending |
+| M4 Genie agent | Done |
 | M5 Guardrails in code | Done |
-| M6 Evals | Script ready, results pending |
+| M6 Evals | Done, results above |
 | G1 Streaming with tool trace | Done |
-| G2 Usual orders | Built, not yet run with a real model |
+| G2 Usual orders | Done |
 | G3 Live order tracking | Done |
 | Bonus: voice in and out | Built, not yet tried with a real microphone |
-| Bonus: Hinglish | Built, evals pending |
+| Bonus: Hinglish | Done |
 | Bonus: suggestions by time of day | Done |
 
 ## AI usage log
