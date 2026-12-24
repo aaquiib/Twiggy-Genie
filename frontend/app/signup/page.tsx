@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { AuthFrame } from "@/components/account/auth-frame";
+import { EmailField, PasswordField } from "@/components/account/credentials";
 import { ProfileFields } from "@/components/account/profile-fields";
 import { Notice } from "@/components/notice";
 import { api } from "@/lib/api";
@@ -31,47 +32,38 @@ export default function SignupPage() {
 
   return (
     <AuthFrame>
-      <h1 className="text-3xl">Create your account</h1>
-      <p className="mt-2">
+      <h1 className="text-center text-4xl font-extrabold [font-stretch:90%]">
+        Create your account
+      </h1>
+      <p className="mt-2 text-center">
         Already have one?{" "}
         <Link href="/login" className="font-semibold underline underline-offset-4">
           Log in
         </Link>
       </p>
-      <form onSubmit={signUp} className="mt-6 space-y-9">
+      <form
+        onSubmit={signUp}
+        aria-label="Create your account"
+        className="mt-6 space-y-9 border-t-2 border-dashed border-line pt-6"
+      >
         <section className="space-y-4">
-          <label className="block">
-            <span className="font-semibold">Email</span>
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="field mt-1 block"
-            />
-          </label>
-          <label className="block">
-            <span className="font-semibold">Password</span>
-            <input
-              type="password"
-              required
+          <EmailField value={email} onChange={(event) => setEmail(event.target.value)} />
+          <div>
+            <PasswordField
               minLength={8}
-              maxLength={128}
               autoComplete="new-password"
               aria-describedby="password-hint"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="field mt-1 block"
             />
-            <span id="password-hint" className="text-sm text-ink-soft">
+            <p id="password-hint" className="mt-1 text-sm text-ink-soft">
               At least 8 characters
-            </span>
-          </label>
+            </p>
+          </div>
         </section>
         <ProfileFields form={form} onChange={setForm} />
         {error && <Notice>{error}</Notice>}
-        <button type="submit" disabled={busy} className="btn btn-primary w-full">
+        <button type="submit" disabled={busy} className="btn btn-order w-full">
           {busy ? "Creating your account…" : "Create account"}
         </button>
       </form>

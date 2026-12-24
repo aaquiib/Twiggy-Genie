@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { AuthFrame } from "@/components/account/auth-frame";
+import { EmailField, PasswordField } from "@/components/account/credentials";
 import { Notice } from "@/components/notice";
 import { api } from "@/lib/api";
 import { sessionExpired, signIn } from "@/lib/session";
@@ -27,34 +28,30 @@ export default function LoginPage() {
 
   return (
     <AuthFrame>
-      <h1 className="text-3xl">Log in</h1>
+      <h1 className="text-center text-4xl font-extrabold [font-stretch:90%]">
+        Mood batao, khana pao
+      </h1>
+      <p className="mt-2 text-center leading-snug text-balance text-ink-soft">
+        Log in and Genie finds food for your mood, diet and budget.
+      </p>
       {sessionExpired() && !error && (
-        <p role="status" className="mt-3 rounded-lg bg-turmeric-soft px-3 py-2">
+        <p role="status" className="mt-4 rounded-lg bg-turmeric-soft px-3 py-2">
           Your session ended. Log in again to continue.
         </p>
       )}
-      <form onSubmit={logIn} className="mt-6 space-y-4">
-        <label className="block">
-          <span className="font-semibold">Email</span>
-          <input name="email" type="email" required autoComplete="email" className="field mt-1 block" />
-        </label>
-        <label className="block">
-          <span className="font-semibold">Password</span>
-          <input
-            name="password"
-            type="password"
-            required
-            maxLength={128}
-            autoComplete="current-password"
-            className="field mt-1 block"
-          />
-        </label>
+      <form
+        onSubmit={logIn}
+        aria-label="Log in"
+        className="mt-6 space-y-4 border-t-2 border-dashed border-line pt-6"
+      >
+        <EmailField />
+        <PasswordField autoComplete="current-password" />
         {error && <Notice>{error}</Notice>}
-        <button type="submit" disabled={busy} className="btn btn-primary w-full">
+        <button type="submit" disabled={busy} className="btn btn-order mt-6 w-full">
           {busy ? "Logging in…" : "Log in"}
         </button>
       </form>
-      <p className="mt-6">
+      <p className="mt-6 text-center">
         New here?{" "}
         <Link href="/signup" className="font-semibold underline underline-offset-4">
           Create an account

@@ -1,4 +1,6 @@
-/** The food street: old buildings, a neem tree and bunting. */
+import { Sprig } from "@/components/logo";
+
+/** The food street: old buildings and a neem tree. */
 export function Street({ className = "" }: { className?: string }) {
   return (
     <svg viewBox="0 130 860 670" preserveAspectRatio="xMidYMax slice" aria-hidden="true" className={`block ${className}`}>
@@ -22,11 +24,6 @@ export function Street({ className = "" }: { className?: string }) {
       <path d="M382 800 V610" stroke="#8a4c02" strokeWidth="16" />
       <path d="M300 600 C290 540 330 520 352 524 C362 484 424 484 432 524 C470 520 490 566 464 602 C450 640 330 642 300 600 Z" fill="#1b7347" />
       <path d="M432 524 C470 520 490 566 464 602 C456 624 410 634 368 630 C430 612 446 570 432 524 Z" fill="#12573a" />
-      <g transform="translate(0 128)">
-        <path d="M-10 74 C150 150 300 150 440 96 S740 60 880 110" stroke="#8a4c02" strokeWidth="3" fill="none" />
-        <path d="M60 104 l26 10 l-18 24 Z M250 134 l28 -2 l-12 27 Z M430 98 l27 -9 l-6 30 Z M610 76 l28 0 l-13 27 Z M790 88 l27 7 l-18 23 Z" fill="#d6246a" />
-        <path d="M154 129 l28 5 l-17 24 Z M342 124 l27 -8 l-7 30 Z M520 82 l28 -5 l-10 28 Z M700 78 l28 3 l-16 25 Z" fill="#1b7347" />
-      </g>
       <rect y="730" width="860" height="70" fill="#d98608" />
     </svg>
   );
@@ -49,5 +46,53 @@ export function Confetti({ className = "" }: { className?: string }) {
       <path d="M210 60 l14 -6 l5 12 l-14 6 Z M450 90 l14 6 l-5 12 l-14 -6 Z M680 40 l14 6 l-5 12 l-14 -6 Z M30 250 l14 -6 l5 12 l-14 6 Z M830 210 l14 6 l-5 12 l-14 -6 Z" fill="#1b7347" />
       <path d="M140 190 q10 -12 20 0 t20 0 M380 150 q10 -12 20 0 t20 0 M620 230 q10 -12 20 0 t20 0 M730 130 q10 -12 20 0 t20 0" stroke="#c8361f" strokeWidth="6" strokeLinecap="round" fill="none" />
     </svg>
+  );
+}
+
+/** A string of paper flags. */
+export function Bunting({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 50 860 110" aria-hidden="true" className={`block h-auto ${className}`}>
+      <path d="M-10 74 C150 150 300 150 440 96 S740 60 880 110" stroke="#8a4c02" strokeWidth="3" fill="none" />
+      <path d="M60 104 l26 10 l-18 24 Z M250 134 l28 -2 l-12 27 Z M430 98 l27 -9 l-6 30 Z M610 76 l28 0 l-13 27 Z M790 88 l27 7 l-18 23 Z" fill="#d6246a" />
+      <path d="M154 129 l28 5 l-17 24 Z M342 124 l27 -8 l-7 30 Z M520 82 l28 -5 l-10 28 Z M700 78 l28 3 l-16 25 Z" fill="#1b7347" />
+    </svg>
+  );
+}
+
+/** Bunting that stays small at any width, so that it never crosses the text below it. */
+function Garland() {
+  return (
+    <svg width="100%" height="44" className="absolute top-0 left-0">
+      <defs>
+        <pattern id="garland" width="176" height="44" patternUnits="userSpaceOnUse">
+          <path d="M0 2 Q88 30 176 2" stroke="#8a4c02" strokeWidth="2" fill="none" />
+          <path d="M22 9 l20 5 l-13 17 Z M98 17 l20 -2 l-8 20 Z" fill="#d6246a" />
+          <path d="M60 15 l20 2 l-11 19 Z M136 12 l19 -5 l-5 20 Z" fill="#1b7347" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="44" fill="url(#garland)" opacity=".8" />
+    </svg>
+  );
+}
+
+/** A quiet cream wall with bunting and a pale skyline, for behind forms and lists. */
+export function Backdrop() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden bg-cream">
+      <Garland />
+      <svg
+        viewBox="0 0 860 260"
+        preserveAspectRatio="xMidYMax slice"
+        className="absolute inset-x-0 bottom-0 h-[42%] w-full"
+      >
+        <circle cx="640" cy="150" r="96" fill="#ffefc0" />
+        <path d="M0 130 H60 V80 H120 V115 H170 V50 H186 V32 H214 V50 H230 V130 H300 V90 H372 V140 H430 V70 C430 36 490 36 490 70 V130 H560 V100 H640 V60 H700 V120 H760 V85 H820 V130 H860 V260 H0 Z" fill="#fdeab8" />
+        <path d="M0 190 H90 V160 H190 V200 H270 V260 H0 Z M600 200 H690 V165 H790 V190 H860 V260 H600 Z" fill="#fbe0a0" />
+        <path d="M350 260 V214 C312 210 312 168 346 166 C354 136 404 136 412 166 C446 168 446 210 408 214 V260 Z" fill="#dcebcf" />
+      </svg>
+      <Sprig className="absolute -bottom-14 -left-14 size-56 rotate-[24deg] text-leaf/12" />
+      <Sprig className="absolute top-1/4 -right-16 size-56 -rotate-[28deg] text-leaf/12" />
+    </div>
   );
 }

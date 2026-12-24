@@ -1,6 +1,8 @@
+import type { MoodId } from "@/lib/moods";
+
 const DISH = "block h-auto w-full animate-serve overflow-visible";
 
-export function PaniPuri() {
+function PaniPuri() {
   return (
     <svg viewBox="0 0 240 150" aria-hidden="true" className={DISH}>
       <ellipse cx="120" cy="130" rx="114" ry="18" fill="#a9bbb4" />
@@ -30,7 +32,7 @@ export function PaniPuri() {
   );
 }
 
-export function DalMakhani() {
+function DalMakhani() {
   return (
     <svg viewBox="0 0 240 150" aria-hidden="true" className={DISH}>
       <g className="animate-steam">
@@ -51,7 +53,7 @@ export function DalMakhani() {
   );
 }
 
-export function PavBhaji() {
+function PavBhaji() {
   return (
     <svg viewBox="0 0 240 150" aria-hidden="true" className={DISH}>
       <g className="animate-steam">
@@ -77,7 +79,7 @@ export function PavBhaji() {
   );
 }
 
-export function GulabJamun() {
+function GulabJamun() {
   return (
     <svg viewBox="0 0 240 150" aria-hidden="true" className={DISH}>
       <ellipse cx="120" cy="136" rx="92" ry="12" fill="#a9bbb4" />
@@ -152,4 +154,17 @@ export function Handi({ className = "" }: { className?: string }) {
       <path d="M50 14 l7 1 M78 5 l6 1 M102 13 l5 2" stroke="#1b7347" strokeWidth="5" strokeLinecap="round" />
     </svg>
   );
+}
+
+const DISHES: Record<MoodId, () => React.ReactNode> = {
+  chatpata: PaniPuri,
+  tired: DalMakhani,
+  rain: PavBhaji,
+  happy: GulabJamun,
+};
+
+/** The dish that goes with a mood. */
+export function MoodDish({ mood }: { mood: MoodId }) {
+  const Dish = DISHES[mood];
+  return <Dish />;
 }
