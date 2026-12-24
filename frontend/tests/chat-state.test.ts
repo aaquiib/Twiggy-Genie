@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  chatReducer,
+  emptyChat,
+  keyOf,
+  previewState,
+  type AssistantMessage,
+  type ChatAction,
+  type ChatState,
+} from "../lib/chat-state";
+import type { Cart, ChatEvent, Order, OrderStatus, Preview } from "../lib/types";
+
+const run = (actions: ChatAction[], from: ChatState = emptyChat) => actions.reduce(chatReducer, from);
+const event = (event: ChatEvent): ChatAction => ({ type: "event", event });
+const reply = (state: ChatState, index = -1) => state.messages.at(index) as AssistantMessage;
+const ended: ChatAction = { type: "ended", status: "done", error: null };
+
+const cart = (quantity: number): Cart => ({
+  restaurant_id: "R001",
+  restaurant_name: "Chaat Hub 1",
+  items: [{ dish_id: "D0001", name: "Dosa", price: 100, quantity, line_total: 100 * quantity }],
+  total: 100 * quantity,
+  eta_minutes: 30,
+});
+
+const preview: Preview = {
+  confirmation_id: "conf_1",
+  expires_at: "2026-12-24T10:00:00Z",
+  cart: cart(1),
+  delivery_address: "1 MG Road",
+  needs_second_confirmation: false,
+  warnings: [],
+};
+
+const order = (...statuses: OrderStatus[]): Order => ({
+  order_id: "order-1",
+  status: statuses.at(-1)!,
+  restaurant_id: "R001",
+  restaurant_name: "Chaat Hub 1",
+  items: cart(1).items,
+  total: 100,
+  delivery_address: "1 MG Road",
+  eta_minutes: 30,
+  placed_at: "2026-12-24T10:00:00Z",
+  history: statuses.map((status) => ({ status, at: "2026-12-24T10:00:00Z" })),
+  can_cancel: true,
+});
+
+test("builds a reply from streamed text and tool calls", () => {
+  const state = run([
+    { type: "sent", text: "dosa" },
+    event({ type: "text", data: { delta: "Let me " } }),
+    event({ type: "text", data: { delta: "look." } }),
+    event({ type: "tool_start", data: { id: "1", name: "add_to_cart", args: { dish_id: "D1" } } }),
+    event({ type: "tool_end", data: { id: "1", name: "add_to_cart", ok: false, summary: "Soy" } }),
+    event({ type: "tool_start", data: { id: "2", name: "view_cart", args: {} } }),
+    event({ type: "text", data: { delta: "Sorry." } }),
+    { type: "ended", status: "stopped", error: null },
+  ]);
+  assert.equal(reply(state).text, "Let me look.\n\nSorry.");
+  assert.deepEqual(
+    reply(state).tools.map((tool) => tool.status),
+    ["refused", "stopped"],
+  );
+});
+
+test("joins saved replies that follow each other", () => {
+  const state = run([
+    {
+      type: "loaded",
+      history: [
+        { role: "user", text: "hi" },
+        { role: "assistant", text: "One." },
+        { role: "assistant", text: "Two." },
+      ],
+    },
+  ]);
+  assert.equal(state.messages.length, 2);
+  assert.equal(reply(state).text, "One.\n\nTwo.");
+});
+
+test("a preview can be confirmed only while it is newest and matches the cart", () => {
+  const shown = run([{ type: "sent", text: "order" }, event({ type: "preview", data: preview }), ended]);
+  const check = (state: ChatState, now: Cart) => previewState(state, 1, preview, keyOf(now));
+
+  assert.equal(check(shown, cart(1)), "active");
+  assert.equal(check(shown, cart(2)), "changed");
+  assert.equal(check(run([{ type: "address_changed" }], shown), cart(1)), "changed");
+  assert.equal(check(run([{ type: "sent", text: "Not yet" }], shown), cart(1)), "answered");
+});
+
+test("shows each order once, under the newest reply, and never goes back in time", () => {
+  const state = run([
+    { type: "sent", text: "yes" },
+    event({ type: "order", data: order("PLACED") }),
+    ended,
+    { type: "order_updated", order: order("PLACED", "ACCEPTED") },
+    { type: "sent", text: "where is it?" },
+    event({ type: "order", data: order("PLACED") }),
+  ]);
+  assert.deepEqual(reply(state, 1).orderIds, []);
+  assert.deepEqual(reply(state).orderIds, ["order-1"]);
+  assert.equal(state.orders["order-1"].status, "ACCEPTED");
+
+  // Finding the order again after a dropped connection must not move its card.
+  const later = run([ended, { type: "sent", text: "hi" }, ended], state);
+  const found = run([{ type: "order_found", order: order("PLACED") }], later);
+  assert.deepEqual(reply(found, 3).orderIds, ["order-1"]);
+});
