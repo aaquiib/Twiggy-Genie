@@ -1,0 +1,34 @@
+# Private notes
+PLAN.md
+INTERVIEW_GUIDE.md
+protect.txt
+
+# Original dataset download (working copy is in backend/data)
+1797832421911-twiggy_genie_v1/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# Tools and OS
+.vercel/
+.claude/
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db
