@@ -1,0 +1,28 @@
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.api import accounts, shop
+from app.config import get_settings
+from app.errors import ServiceError
+
+app = FastAPI(title="Twiggy Commerce API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.include_router(accounts.router)
+app.include_router(shop.router)
+
+
+@app.exception_handler(ServiceError)
+async def service_error(_: Request, error: ServiceError) -> JSONResponse:
+    body = {"code": error.code, "message": error.message, "suggestion": error.suggestion}
+    return JSONResponse({"error": body}, status_code=error.status)
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
