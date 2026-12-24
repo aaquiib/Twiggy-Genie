@@ -27,10 +27,12 @@ from app.services.guardrails import dish_problem, unverifiable
 
 DISHES_PER_RESTAURANT = 4
 FILLER_WORDS = set(
-    "a an the some any something food foods dish dishes meal order get me i want please for with "
-    "and or of in from non vegetarian veg jain spicy lunch dinner breakfast".split()
+    "a an the some any something anything food foods dish dishes meal meals order get me i want "
+    "need please for with and or of in from under non vegetarian veg jain spicy hot lunch dinner "
+    "breakfast snack light cheap best good nice tasty one two three four five people".split()
 )
-SPELLINGS = {"biriyani": "biryani", "briyani": "biryani", "biriani": "biryani", "panner": "paneer"}
+SYNONYMS = {"biriyani": "biryani", "briyani": "biryani", "biriani": "biryani", "panner": "paneer"}
+SYNONYMS |= dict.fromkeys(["sweet", "sweets", "mithai"], "dessert")
 SORT_KEYS = {
     "rating": lambda dish: (-dish.rating, dish.price),
     "price": lambda dish: (dish.price, -dish.rating),
@@ -82,7 +84,7 @@ def read_query(filters: SearchFilters) -> tuple[list[str], SearchFilters]:
             updates["diet"] = "jain"
         elif {"veg", "vegetarian"} & set(words):
             updates["diet"] = "veg"
-    terms = [SPELLINGS.get(word, word) for word in words if word not in FILLER_WORDS]
+    terms = [SYNONYMS.get(word, word) for word in words if word not in FILLER_WORDS]
     return [_singular(term) for term in terms], filters.model_copy(update=updates)
 
 
@@ -90,19 +92,36 @@ def _singular(word: str) -> str:
     return word[:-1] if len(word) > 3 and word.endswith("s") else word
 
 
-def _match(dishes: list[Dish], terms: list[str], cuisine: str) -> list[Dish]:
-    """Prefer dish and cuisine names. Use restaurant names only if those give nothing, because
-    'Dosa Junction' may not sell a single dosa."""
-    dishes = [dish for dish in dishes if cuisine in dish.restaurant.cuisine.lower()]
+def _match(dishes: list[Dish], terms: list[str]) -> tuple[list[Dish], str | None]:
+    """Find dishes for the search words. The text says so when the match is only partial."""
 
-    def text(dish: Dish) -> str:
-        return f"{dish.name} {dish.restaurant.cuisine}".lower()
+    def dish_hits(dish: Dish) -> int:
+        text = f"{dish.name} {dish.restaurant.cuisine}".lower()
+        return sum(term in text for term in terms)
 
-    def text_with_place(dish: Dish) -> str:
-        return f"{text(dish)} {dish.restaurant.name} {dish.restaurant.id}".lower()
+    def is_from_named_place(dish: Dish) -> bool:
+        # Two words of the name (or the id) are needed, because one proves little: "Biryani Hub"
+        # may sell no biryani.
+        place = dish.restaurant
+        name_words = [_singular(word) for word in place.name.lower().split()]
+        in_name = [term for term in terms if term in name_words]
+        text = f"{dish.name} {place.cuisine} {place.name} {place.id}".lower()
+        named = len(in_name) >= 2 or place.id.lower() in terms
+        return named and all(term in text for term in terms)
 
-    by_dish = [dish for dish in dishes if all(term in text(dish) for term in terms)]
-    return by_dish or [d for d in dishes if all(term in text_with_place(d) for term in terms)]
+    exact = [dish for dish in dishes if dish_hits(dish) == len(terms)]
+    if exact:
+        return exact, None
+    from_place = [dish for dish in dishes if is_from_named_place(dish)]
+    if from_place:
+        return from_place, None
+    most = max(map(dish_hits, dishes), default=0)
+    if most == 0:
+        return [], None
+    note = (
+        "Nothing matches every search word. These match only some, so offer them as alternatives."
+    )
+    return [dish for dish in dishes if dish_hits(dish) == most], note
 
 
 async def search(session: AsyncSession, profile: Profile, filters: SearchFilters) -> SearchOut:
@@ -121,7 +140,10 @@ async def search(session: AsyncSession, profile: Profile, filters: SearchFilters
     )
     dishes = rows.all()
     cuisine = _singular((filters.cuisine or "").strip().lower())
-    matches = _match(dishes, terms, cuisine)
+    in_cuisine = [dish for dish in dishes if cuisine in dish.restaurant.cuisine.lower()]
+    matches, partial_note = _match(in_cuisine, terms)
+    if partial_note:
+        notes.append(partial_note)
     available = [d for d in matches if filters.include_closed or is_accepting_orders(d.restaurant)]
 
     safe, blocked = [], Counter()

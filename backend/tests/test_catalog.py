@@ -55,7 +55,7 @@ async def test_cuisine_rating_and_sort(make_user):
     ("user", "query", "note"),
     [
         ({"allergens": ["soy"], "diet": "veg"}, "chinese food", "No match is safe"),
-        ({"city": "Pune"}, "paneer biryani", "Cuisines open there: Chinese, Desserts"),
+        ({"city": "Pune"}, "biryani", "Cuisines open there: Chinese, Desserts"),
         ({"diet": "veg"}, "chicken", "do not fit the diet"),
     ],
 )
@@ -83,6 +83,35 @@ async def test_dish_names_win_over_restaurant_names(make_user):
         places = (await client.get("/api/restaurants", params=params)).json()["restaurants"]
         assert places
         assert all(expected in d["name"].lower() for p in places for d in p["dishes"])
+
+
+@pytest.mark.parametrize(
+    ("query", "word"),
+    [
+        ("dosa or idli", ""),
+        ("thali for two", "thali"),
+        ("something sweet", ""),
+        ("paneer pizza", "paneer"),
+    ],
+)
+async def test_everyday_wording_finds_food(make_user, query, word):
+    client = await make_user(city="Delhi" if word == "thali" else "Bengaluru")
+    result = (await client.get("/api/restaurants", params={"query": query, "limit": 20})).json()
+    dishes = [dish for place in result["restaurants"] for dish in place["dishes"]]
+    assert dishes and all(word in dish["name"].lower() for dish in dishes)
+    if query == "dosa or idli":
+        assert all("Dosa" in d["name"] or "Idli" in d["name"] for d in dishes)
+    if query == "something sweet":
+        assert {place["cuisine"] for place in result["restaurants"]} == {"Desserts"}
+    if query == "paneer pizza":
+        assert any("match only some" in note for note in result["notes"])
+
+
+async def test_shop_name_alone_is_not_a_dish(make_user):
+    client = await make_user()  # Bengaluru has a "Biryani Hub" but nobody sells biryani
+    for query in ("biryani", "pizza", "Spice House 7"):
+        result = (await client.get("/api/restaurants", params={"query": query})).json()
+        assert result["restaurants"] == [], query
 
 
 async def test_menu_marks_blocked_dishes(make_user):
