@@ -6,7 +6,7 @@ interface Mood {
   girlLabel: string;
   label: string;
   hint: string;
-  /** The message a tap on the home page sends to Genie. */
+  /** The message a tap on the home page sends. It names dishes, because no city has them all. */
   request: string;
 }
 
@@ -16,28 +16,28 @@ export const MOODS: Mood[] = [
     girlLabel: "Chatpata",
     label: "Chatpata",
     hint: "Teekha, khatta, mazedaar",
-    request: "Kuch chatpata khane ka mann hai",
+    request: "Kuch chatpata khane ka mann hai, Pani Puri ya Chaat dikhao",
   },
   {
     id: "tired",
     girlLabel: "Thaki hui",
     label: "Thakan",
     hint: "Ghar jaisa aaram",
-    request: "Aaj bahut thakan hai, kuch ghar jaisa khana chahiye",
+    request: "Aaj bahut thakan hai, Dal Makhani ya Khichdi jaisa ghar ka khana dikhao",
   },
   {
     id: "rain",
     girlLabel: "Baarish",
     label: "Baarish",
     hint: "Garma garam",
-    request: "Baarish ho rahi hai, kuch garma garam chahiye",
+    request: "Baarish ho rahi hai, garma garam Pav Bhaji ya Masala Dosa dikhao",
   },
   {
     id: "happy",
     girlLabel: "Khushi",
     label: "Khushi",
     hint: "Kuch meetha ho jaye",
-    request: "Aaj khushi ka din hai, kuch meetha chahiye",
+    request: "Aaj khushi ka din hai, kuch meetha ya phir biryani dikhao",
   },
 ];
 
