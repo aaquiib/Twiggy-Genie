@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str
+    test_database_url: str | None = None
     jwt_secret: str = Field(min_length=32)
     login_token_days: int = 7
     eval_token_days: int = 60
@@ -28,9 +29,11 @@ class Settings(BaseSettings):
     out_for_delivery_after: int = 210
     delivered_after: int = 330
 
-    @field_validator("database_url")
+    @field_validator("database_url", "test_database_url")
     @classmethod
-    def use_psycopg_driver(cls, url: str) -> str:
+    def use_psycopg_driver(cls, url: str | None) -> str | None:
+        if url is None:
+            return None
         for prefix in ("postgresql://", "postgres://"):
             if url.startswith(prefix):
                 return "postgresql+psycopg://" + url.removeprefix(prefix)
