@@ -1,0 +1,62 @@
+# Architecture
+
+```mermaid
+flowchart LR
+    Web[Next.js web app] -- REST --> API[REST routes]
+    Web -- chat over SSE --> Genie[Genie agent, LangGraph]
+    Genie -- MCP with the user's token --> MCP["MCP server /mcp"]
+    Other[Claude Desktop, Cursor, Inspector] -- MCP with a user token --> MCP
+    API --> Services[Service layer: all rules]
+    MCP --> Services
+    Services --> DB[(Postgres)]
+    Genie -- chat memory --> DB
+    Genie --> LLM[LLM provider]
+```
+
+REST, MCP and Genie run in one FastAPI process. REST and MCP are thin wrappers around `app/services`, so a rule cannot exist in one and be missing from the other. Genie has no private shortcut: it calls `/mcp` over HTTP like any outside client.
+
+## Data model
+
+```mermaid
+erDiagram
+    users ||--|| profiles : has
+    users ||--o| carts : has
+    carts ||--o{ cart_items : contains
+    restaurants ||--o{ dishes : serves
+    dishes ||--o{ cart_items : "is in"
+    users ||--o{ confirmations : previews
+    users ||--o{ orders : places
+    restaurants ||--o{ orders : receives
+    orders ||--|{ order_items : contains
+    orders ||--|{ order_events : "moves through"
+```
+
+`order_items` copies each dish's name and price, so old orders stay correct if a menu changes. LangGraph keeps chat memory in its own `checkpoint*` tables.
+
+## How an order becomes safe
+
+1. **Add.** Diet, allergens, city and open status are checked. A refused dish never enters the cart.
+2. **Preview.** Everything is checked again. The server creates a random confirmation id, stores only its hash, and ties it to the user and a fingerprint of the cart, prices and address.
+3. **Place.** The id must exist, belong to the user, be unused and be under 10 minutes old. The rules run once more and the fingerprint must still match. A database lock means two simultaneous calls create one order.
+
+**High totals.** Above ₹2,000, or above the user's budget, `place_order` refuses. The user must agree to the exact total, and that agreement counts only if the same cart was already previewed once.
+
+**Genie's own check.** In Genie, code reads the user's newest message. Only a plain yes to the preview shown just before it unlocks `place_order`. "Yes, but make it two" does not count.
+
+## Trade-offs
+
+| Decision | Why | Cost |
+|---|---|---|
+| Restaurant descriptions are never returned | Some contain prompt injections. Text that is not sent cannot do harm, while a filter can miss new wording | Clients lose a line of marketing text |
+| The order timeline is saved when an order is placed; status is the latest event whose time has come | Needs no background job, survives restarts and lets the database sleep | A real kitchen would send live updates instead |
+| One agent, not several | Ordering is one conversation; more agents add delay, cost and mistakes | One longer prompt |
+| Consent is checked by a word list | Predictable and testable. An unknown phrase means asking again, which is the safe mistake | Unusual ways of saying yes need a second try |
+| Search filters one city's 500 dishes in Python | Lets the result explain why nothing matched | Would move into SQL for a large catalogue |
+| Only `is_open` blocks orders; opening hours are shown | The dataset names `is_open` as the rule. `ENFORCE_OPEN_HOURS=true` turns hours on | The two can disagree |
+| Rate limits are kept in memory | Simple with one server process | Need a shared store with more than one |
+
+## Known limits
+
+- With an outside client, the server can prove a preview happened, but not that a person said yes. That depends on the client.
+- Menus do not label some allergens, such as fish or sesame. Fish is matched by dish name. For others, Twiggy tells the user it cannot verify them.
+- Travel time is an estimate: straight-line distance × 1.3 at 25 km/h.

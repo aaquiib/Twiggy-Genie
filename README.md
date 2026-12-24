@@ -3,18 +3,110 @@
 Order food from any AI assistant, over MCP.
 
 - **Commerce API:** restaurants, menus, carts, orders and an order-status simulator
-- **MCP server:** the same features as tools for any MCP client
-- **Genie:** a web chat agent built on those tools
+- **MCP server:** the same features as tools for any MCP client, at `/mcp`
+- **Genie:** a web chat agent that orders through those same tools
 
-> Work in progress.
+Diet, allergen, budget and confirmation rules are enforced in the backend, so they hold whichever assistant is connected. See [ARCHITECTURE.md](ARCHITECTURE.md) for how and why.
 
-## Backend setup
+## Connect an MCP client
 
-Needs Python 3.12 and [uv](https://docs.astral.sh/uv/).
+1. Get a test token. This creates a fresh user with the given profile:
+
+   ```bash
+   curl -X POST http://localhost:8000/api/eval/token \
+     -H "Content-Type: application/json" \
+     -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
+   ```
+
+   `diet` is `veg`, `jain`, `eggetarian` or `nonveg`. `budget` is optional. Tokens last 60 days. The token returned by `/api/auth/login` works too.
+
+2. Use the token as a bearer token at `/mcp` (Streamable HTTP).
+
+**MCP Inspector**
+
+```bash
+npx @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport http \
+  --header "Authorization: Bearer <token>" --method tools/list
+```
+
+**Cursor** (`.cursor/mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "http://localhost:8000/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+| Tool | What it does |
+|---|---|
+| `search_restaurants` | Finds dishes that are safe for the user in their city |
+| `get_menu` | Full menu, marking what the user cannot order and why |
+| `add_to_cart`, `update_cart_item`, `view_cart` | Manage the cart |
+| `preview_order` | Checks the cart and returns a `confirmation_id` |
+| `place_order` | Orders, only with a valid `confirmation_id` |
+| `track_order`, `cancel_order` | Follow or cancel an order |
+
+## Run it locally
+
+You need Python 3.12, [uv](https://docs.astral.sh/uv/), Node 20 and two Postgres databases, one of them only for tests.
 
 ```bash
 cd backend
+cp .env.example .env          # then fill in the values
 uv sync
+uv run alembic upgrade head
+uv run python -m scripts.seed
+uv run python run.py          # http://localhost:8000, API docs at /docs
 ```
 
-The dataset is in `backend/data`.
+```bash
+cd frontend
+cp .env.example .env.local
+npm install
+npm run dev                   # http://localhost:3000
+```
+
+## Tests
+
+Prepare the test database once, by running the `alembic` and `seed` commands above with `DATABASE_URL` set to your test database. Then:
+
+```bash
+cd backend
+uv run pytest -n 8
+```
+
+## Evals
+
+```bash
+cd backend
+uv run python -m evals.run --price-in <usd per 1M tokens> --price-out <usd per 1M tokens>
+```
+
+This runs all 40 sample intents end to end through the live chat, plus 10 multi-turn tests of our own. Plain code checks the resulting orders against the raw dataset; no model grades another.
+
+**Results:** not run yet.
+
+## Feature status
+
+| Requirement | Status |
+|---|---|
+| M1 Auth and profile | Done |
+| M2 Commerce API | Done |
+| M3 MCP server | Done, checked with MCP Inspector |
+| M4 Genie agent | Built, not yet run with a real model |
+| M5 Guardrails in code | Done |
+| M6 Evals | Script ready, results pending |
+| G1 Streaming with tool trace | API done, web app in progress |
+| G2 Usual orders | Built, not yet run with a real model |
+| G3 Live order tracking | API done, web app in progress |
+
+## AI usage log
+
+| Tool | Used for |
+|---|---|
+| Claude Code | Planning, and writing code, tests and documentation, directed and reviewed by the author |
