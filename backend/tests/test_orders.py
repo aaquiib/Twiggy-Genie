@@ -36,7 +36,7 @@ async def test_full_order(make_user):
     order = (await place(client, shown["confirmation_id"])).json()
     assert (order["status"], order["total"]) == ("PLACED", 686)
     assert (await client.get("/api/cart")).json()["items"] == []
-    assert [o["id"] for o in (await client.get("/api/orders")).json()] == [order["id"]]
+    assert [o["order_id"] for o in (await client.get("/api/orders")).json()] == [order["order_id"]]
 
 
 @pytest.mark.parametrize(
@@ -62,7 +62,7 @@ async def test_change_and_remove_items(make_user):
     changed = await client.put(f"/api/cart/items/{DOSA}", json={"quantity": 3})
     assert changed.json()["total"] == 1029
     other = await client.get("/api/restaurants", params={"query": "R007"})
-    other_dish = other.json()["restaurants"][0]["dishes"][0]["id"]
+    other_dish = other.json()["restaurants"][0]["dishes"][0]["dish_id"]
     assert code(await add(client, other_dish)) == "DIFFERENT_RESTAURANT"
     await client.put(f"/api/cart/items/{DOSA}", json={"quantity": 0})
     assert (await add(client, other_dish)).status_code == 200
@@ -152,10 +152,10 @@ async def order_aged(client, seconds):
     await add(client)
     order = (await place(client, (await preview(client))["confirmation_id"])).json()
     async with SessionLocal.begin() as session:
-        row = OrderEvent.order_id == order["id"]
+        row = OrderEvent.order_id == order["order_id"]
         earlier = OrderEvent.at - timedelta(seconds=seconds)
         await session.execute(update(OrderEvent).where(row).values(at=earlier))
-    return f"/api/orders/{order['id']}"
+    return f"/api/orders/{order['order_id']}"
 
 
 @pytest.mark.parametrize(

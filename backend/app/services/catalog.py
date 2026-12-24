@@ -5,6 +5,7 @@ from collections import Counter
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager
@@ -54,18 +55,19 @@ def travel_to(profile: Profile, restaurant: Restaurant) -> int:
     return travel_minutes(restaurant.lat, restaurant.lng, profile.lat, profile.lng)
 
 
-def restaurant_out(restaurant: Restaurant) -> dict:
+def _copy(row: Restaurant | Dish, model: type[BaseModel], **extra) -> dict:
+    names = set(model.model_fields) - set(extra)
+    return {name: getattr(row, name) for name in names} | extra
+
+
+def restaurant_out(place: Restaurant) -> dict:
     """Public fields only. The description is untrusted text and is left out on purpose."""
-    fields = RestaurantOut.model_fields
-    data = {name: getattr(restaurant, name) for name in fields}
-    return data | {"is_open": is_accepting_orders(restaurant)}
+    is_open = is_accepting_orders(place)
+    return _copy(place, RestaurantOut, restaurant_id=place.id, is_open=is_open)
 
 
 def dish_out(dish: Dish, travel: int) -> dict:
-    fields = set(DishOut.model_fields) - {"eta_minutes"}
-    return {name: getattr(dish, name) for name in fields} | {
-        "eta_minutes": dish.prep_minutes + travel
-    }
+    return _copy(dish, DishOut, dish_id=dish.id, eta_minutes=dish.prep_minutes + travel)
 
 
 def read_query(filters: SearchFilters) -> tuple[list[str], SearchFilters]:

@@ -38,7 +38,7 @@ async def test_filters_match_the_dataset(make_user):
     ]
     assert expected and result["total_dishes"] == len(expected)
     shown = [dish for place in result["restaurants"] for dish in place["dishes"]]
-    assert {dish["id"] for dish in shown} <= {dish["id"] for dish in expected}
+    assert {dish["dish_id"] for dish in shown} <= {dish["id"] for dish in expected}
 
 
 async def test_cuisine_rating_and_sort(make_user):
@@ -79,7 +79,7 @@ async def test_query_words_become_filters(make_user):
 async def test_menu_marks_blocked_dishes(make_user):
     client = await make_user("veg", ["gluten"])
     menu = (await client.get("/api/restaurants/R001/menu")).json()
-    dishes = {dish["id"]: dish for dish in menu["dishes"]}
+    dishes = {dish["dish_id"]: dish for dish in menu["dishes"]}
     assert len(dishes) == 25
     assert dishes["D0001"]["can_order"]
     assert "non-vegetarian" in dishes["D0002"]["blocked_reason"]

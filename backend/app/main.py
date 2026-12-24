@@ -1,3 +1,6 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -5,8 +8,19 @@ from fastapi.responses import JSONResponse
 from app.api import accounts, shop
 from app.config import get_settings
 from app.errors import ServiceError
+from app.mcp_server.http import mcp_routes
+from app.mcp_server.tools import mcp
 
-app = FastAPI(title="Twiggy Commerce API")
+MCP_ROUTES = mcp_routes(mcp)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async with mcp.session_manager.run():
+        yield
+
+
+app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,
@@ -15,6 +29,7 @@ app.add_middleware(
 )
 app.include_router(accounts.router)
 app.include_router(shop.router)
+app.router.routes.extend(MCP_ROUTES)
 
 
 @app.exception_handler(ServiceError)

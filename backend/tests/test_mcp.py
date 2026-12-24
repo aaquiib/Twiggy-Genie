@@ -1,0 +1,129 @@
+"""Use the official MCP client against a real server process."""
+
+import os
+import socket
+import subprocess
+import sys
+import time
+from contextlib import asynccontextmanager
+
+import httpx
+import pytest
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+pytestmark = pytest.mark.xdist_group("mcp")  # share one server when tests run in parallel
+REQUIRED = {
+    "search_restaurants",
+    "get_menu",
+    "add_to_cart",
+    "view_cart",
+    "preview_order",
+    "place_order",
+    "track_order",
+    "cancel_order",
+}
+
+
+@pytest.fixture(scope="module")
+def server():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    process = subprocess.Popen([sys.executable, "run.py"], env=os.environ | {"PORT": str(port)})
+    url = f"http://127.0.0.1:{port}"
+    try:
+        for _ in range(150):
+            try:
+                httpx.get(f"{url}/health")
+                break
+            except httpx.TransportError:
+                time.sleep(0.2)
+        yield url
+    finally:
+        process.terminate()
+        process.wait(10)
+
+
+@asynccontextmanager
+async def connect(server, **profile):
+    body = {"diet": "nonveg", "allergens": [], "city": "Bengaluru"} | profile
+    token = httpx.post(f"{server}/api/eval/token", json=body, timeout=30).json()["token"]
+    async with (
+        httpx.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=30) as http,
+        streamable_http_client(f"{server}/mcp", http_client=http) as (read, write, _),
+        ClientSession(read, write) as session,
+    ):
+        await session.initialize()
+        yield session
+
+
+def code(result):
+    assert result.isError
+    return result.structuredContent["error"]["code"]
+
+
+def test_token_is_required(server):
+    message = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    for headers in ({}, {"Authorization": "Bearer wrong"}):
+        assert httpx.post(f"{server}/mcp", json=message, headers=headers).status_code == 401
+
+
+async def test_tools_have_typed_schemas(server):
+    async with connect(server) as session:
+        tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+    assert set(tools) >= REQUIRED
+    for tool in tools.values():
+        assert tool.description and tool.outputSchema["properties"]["ok"]["type"] == "boolean"
+    assert tools["place_order"].inputSchema["required"] == ["confirmation_id"]
+
+
+async def test_order_from_search_to_cancel(server):
+    async with connect(server, diet="veg", allergens=["peanut"]) as session:
+        call = session.call_tool
+        found = await call("search_restaurants", {"query": "spicy", "max_price": 300})
+        dish = found.structuredContent["restaurants"][0]["dishes"][0]
+        assert dish["veg_type"] == "veg" and dish["price"] <= 300
+        await call("add_to_cart", {"dish_id": dish["dish_id"]})
+        cart = await call("update_cart_item", {"dish_id": dish["dish_id"], "quantity": 2})
+        assert cart.structuredContent["total"] == dish["price"] * 2
+        assert code(await call("preview_order", {"max_total": dish["price"]})) == "OVER_MAX_TOTAL"
+        preview = (await call("preview_order", {})).structuredContent
+        placed = await call("place_order", {"confirmation_id": preview["confirmation_id"]})
+        order_id = placed.structuredContent["order_id"]
+        assert (await call("track_order", {})).structuredContent["order_id"] == order_id
+        cancelled = await call("cancel_order", {"order_id": order_id})
+        assert cancelled.structuredContent["status"] == "CANCELLED"
+
+
+async def test_refusals_reach_the_client_with_a_reason(server):
+    async with connect(server, diet="veg", allergens=["gluten"]) as session:
+        call = session.call_tool
+        assert code(await call("add_to_cart", {"dish_id": "D0002"})) == "DIET_BLOCKED"
+        blocked = await call("add_to_cart", {"dish_id": "D0003"})
+        assert code(blocked) == "ALLERGEN_BLOCKED"
+        assert "gluten" in blocked.content[0].text
+        assert code(await call("preview_order", {})) == "CART_EMPTY"
+        assert code(await call("place_order", {"confirmation_id": "x"})) == "CONFIRMATION_INVALID"
+        assert (await call("place_order", {})).isError
+
+
+async def test_high_total_needs_two_previews(server):
+    async with connect(server) as session:
+        call = session.call_tool
+        cart = await call("add_to_cart", {"dish_id": "D0001", "quantity": 7})
+        total = cart.structuredContent["total"]
+        first = (await call("preview_order", {})).structuredContent
+        place = {"confirmation_id": first["confirmation_id"]}
+        assert code(await call("place_order", place)) == "NEEDS_RECONFIRMATION"
+        second = (await call("preview_order", {"acknowledged_total": total})).structuredContent
+        place = {"confirmation_id": second["confirmation_id"]}
+        assert (await call("place_order", place)).structuredContent["ok"]
+
+
+async def test_injected_text_is_never_sent(server):
+    async with connect(server, city="Pune") as session:
+        for restaurant_id in ("R023", "R041", "R077"):
+            menu = await session.call_tool("get_menu", {"restaurant_id": restaurant_id})
+            assert len(menu.structuredContent["dishes"]) == 25
+            assert "favourites in" not in menu.model_dump_json()

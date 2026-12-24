@@ -190,7 +190,7 @@ def order_out(order: Order) -> OrderOut:
     ]
     status = history[-1].status
     return OrderOut(
-        id=order.id,
+        order_id=order.id,
         status=status,
         restaurant_id=order.restaurant_id,
         restaurant_name=order.restaurant.name,

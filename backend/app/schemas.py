@@ -82,7 +82,7 @@ class TokenOut(BaseModel):
 
 
 class DishOut(BaseModel):
-    id: str
+    dish_id: str
     name: str
     price: int = Field(description="Price in rupees")
     veg_type: str
@@ -100,7 +100,7 @@ class MenuDishOut(DishOut):
 
 
 class RestaurantOut(BaseModel):
-    id: str
+    restaurant_id: str
     name: str
     city: str
     cuisine: str
@@ -204,7 +204,7 @@ class OrderEventOut(BaseModel):
 
 
 class OrderOut(BaseModel):
-    id: uuid.UUID
+    order_id: uuid.UUID
     status: OrderStatus
     restaurant_id: str
     restaurant_name: str
