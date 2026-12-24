@@ -1,30 +1,55 @@
 import { Sprig } from "@/components/logo";
 
+const DAY = {
+  sky: "#ffbe1f",
+  horizon: "#ffe6a3",
+  farTop: "#f6b233",
+  farBase: "#ffd67a",
+  wall: "#e8930f",
+  shade: "#cf7a08",
+  roof: "#b96a05",
+  ground: "#d98608",
+  window: "#fff0c7",
+};
+
+const NIGHT: typeof DAY = {
+  sky: "#1f2657",
+  horizon: "#7a4f86",
+  farTop: "#34376f",
+  farBase: "#5a4688",
+  wall: "#6b4169",
+  shade: "#523056",
+  roof: "#3d2346",
+  ground: "#472d52",
+  window: "#ffd45a",
+};
+
 /** The food street: old buildings and a neem tree. */
-export function Street({ className = "" }: { className?: string }) {
+export function Street({ night = false, className = "" }: { night?: boolean; className?: string }) {
+  const colour = night ? NIGHT : DAY;
   return (
     <svg viewBox="0 130 860 670" preserveAspectRatio="xMidYMax slice" aria-hidden="true" className={`block ${className}`}>
       <defs>
         <linearGradient id="street-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffbe1f" />
-          <stop offset="1" stopColor="#ffe6a3" />
+          <stop offset="0" stopColor={colour.sky} />
+          <stop offset="1" stopColor={colour.horizon} />
         </linearGradient>
         <linearGradient id="street-far" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#f6b233" />
-          <stop offset="1" stopColor="#ffd67a" />
+          <stop offset="0" stopColor={colour.farTop} />
+          <stop offset="1" stopColor={colour.farBase} />
         </linearGradient>
       </defs>
       <rect width="860" height="800" fill="url(#street-sky)" />
       <circle cx="650" cy="430" r="190" fill="#fff0c7" opacity=".75" />
       <path d="M0 470 H60 V420 H120 V455 H170 V390 H186 V372 H214 V390 H230 V470 H300 V430 H372 V480 H430 V410 C430 376 490 376 490 410 V470 H560 V440 H640 V400 H700 V460 H760 V425 H820 V470 H860 V800 H0 Z" fill="url(#street-far)" />
-      <path d="M0 520 H150 V800 H0 Z M610 500 H860 V800 H610 Z" fill="#e8930f" />
-      <path d="M110 520 H150 V800 H110 Z M800 500 H860 V800 H800 Z" fill="#cf7a08" />
-      <path d="M-10 506 H164 V524 H-10 Z M598 486 H870 V504 H598 Z" fill="#b96a05" />
-      <path d="M20 560 h34 v52 h-34 Z M74 560 h34 v52 h-34 Z M640 540 h38 v56 h-38 Z M704 540 h38 v56 h-38 Z M768 540 h26 v56 h-26 Z" fill="#fff0c7" />
+      <path d="M0 520 H150 V800 H0 Z M610 500 H860 V800 H610 Z" fill={colour.wall} />
+      <path d="M110 520 H150 V800 H110 Z M800 500 H860 V800 H800 Z" fill={colour.shade} />
+      <path d="M-10 506 H164 V524 H-10 Z M598 486 H870 V504 H598 Z" fill={colour.roof} />
+      <path d="M20 560 h34 v52 h-34 Z M74 560 h34 v52 h-34 Z M640 540 h38 v56 h-38 Z M704 540 h38 v56 h-38 Z M768 540 h26 v56 h-26 Z" fill={colour.window} />
       <path d="M382 800 V610" stroke="#8a4c02" strokeWidth="16" />
       <path d="M300 600 C290 540 330 520 352 524 C362 484 424 484 432 524 C470 520 490 566 464 602 C450 640 330 642 300 600 Z" fill="#1b7347" />
       <path d="M432 524 C470 520 490 566 464 602 C456 624 410 634 368 630 C430 612 446 570 432 524 Z" fill="#12573a" />
-      <rect y="730" width="860" height="70" fill="#d98608" />
+      <rect y="730" width="860" height="70" fill={colour.ground} />
     </svg>
   );
 }

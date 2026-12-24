@@ -126,3 +126,13 @@ export function Genie({ mood = "normal", look = 0, ladle = false, className = ""
     </svg>
   );
 }
+
+/** Just Genie's head, for beside a chat reply. */
+export function GenieFace({ mood }: { mood?: GenieMood }) {
+  return (
+    <span className="block size-10 shrink-0 overflow-hidden rounded-full bg-turmeric">
+      {/* The whole drawing, enlarged so that only the head shows. */}
+      <Genie mood={mood} className="-mt-px -ml-2 w-14 max-w-none animate-none" />
+    </span>
+  );
+}

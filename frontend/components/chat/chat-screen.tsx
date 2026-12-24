@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { GenieFace } from "@/components/art/genie";
 import { CartPanel } from "@/components/cart/cart-panel";
 import { CartSheet } from "@/components/cart/cart-sheet";
 import { Icon } from "@/components/icon";
@@ -20,6 +21,7 @@ export function ChatScreen() {
   const [readAloud, setReadAloud] = usePreference<"on" | "off">("read-aloud", "off");
   const { scroller, content } = useStickToBottom(messages.length);
 
+  const empty = !chat.loading && messages.length === 0 && !chat.loadError;
   const last = messages.at(-1);
   const finishedText = last?.role === "assistant" && last.status === "done" ? last.text : "";
 
@@ -33,16 +35,19 @@ export function ChatScreen() {
 
   return (
     <main className="flex min-h-0 flex-1">
-      <section aria-label="Chat" className="flex min-w-0 flex-1 flex-col">
+      <section aria-label="Chat" className="flex min-w-0 flex-1 flex-col bg-cream">
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
-          <div ref={content} className="mx-auto max-w-2xl px-4 py-4">
-            {chat.loading ? (
+          <div
+            ref={content}
+            className={empty ? "flex min-h-full flex-col" : "mx-auto max-w-2xl px-4 py-4"}
+          >
+            {empty ? (
+              <EmptyChat />
+            ) : chat.loading ? (
               <div role="status" aria-label="Loading your chat" className="space-y-4 py-6">
                 <div className="skeleton ml-auto h-11 w-2/3" />
                 <div className="skeleton h-24 w-5/6" />
               </div>
-            ) : messages.length === 0 && !chat.loadError ? (
-              <EmptyChat />
             ) : (
               <>
                 <div className="mb-4 flex items-center justify-between">
@@ -74,7 +79,12 @@ export function ChatScreen() {
                           {message.text}
                         </p>
                       ) : (
-                        <Reply message={message} index={index} />
+                        <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
+                          <GenieFace mood={message.error ? "no" : message.preview ? "happy" : "normal"} />
+                          <div className="min-w-0 flex-1 sm:pt-1.5">
+                            <Reply message={message} index={index} />
+                          </div>
+                        </div>
                       )}
                     </li>
                   ))}
@@ -90,7 +100,7 @@ export function ChatScreen() {
         </p>
 
         <CartSheet />
-        <div className="shrink-0 border-t border-line py-2">
+        <div className="shrink-0 border-t border-line bg-white py-2">
           <div className="mx-auto max-w-2xl space-y-1 px-4">
             <Composer
               streaming={chat.streaming}
@@ -127,6 +137,7 @@ function useStickToBottom(messageCount: number) {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
+  const started = messageCount > 0; // the home screen stays at its top
 
   useEffect(() => {
     const box = scroller.current!;
@@ -134,7 +145,7 @@ function useStickToBottom(messageCount: number) {
       stuck.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     };
     const observer = new ResizeObserver(() => {
-      if (stuck.current) box.scrollTop = box.scrollHeight;
+      if (stuck.current && started) box.scrollTop = box.scrollHeight;
     });
     box.addEventListener("scroll", onScroll);
     observer.observe(content.current!);
@@ -142,12 +153,12 @@ function useStickToBottom(messageCount: number) {
       box.removeEventListener("scroll", onScroll);
       observer.disconnect();
     };
-  }, []);
+  }, [started]);
 
   // A new message always scrolls down, wherever the user was.
   useEffect(() => {
     stuck.current = true;
-    scroller.current!.scrollTop = scroller.current!.scrollHeight;
+    scroller.current!.scrollTop = messageCount > 0 ? scroller.current!.scrollHeight : 0;
   }, [messageCount]);
 
   return { scroller, content };
