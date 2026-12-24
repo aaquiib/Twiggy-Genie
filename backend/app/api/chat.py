@@ -14,6 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from app.agent.events import Event
 from app.agent.runner import Agent
 from app.api.deps import CurrentUser, RateLimit, Session, bearer
+from app.config import get_settings
 from app.db import SessionLocal
 from app.errors import ServiceError
 from app.models import User
@@ -56,7 +57,11 @@ async def with_first(events: AsyncIterator[Event]) -> AsyncIterator[Event]:
     return rest()
 
 
-@router.post("/chat", tags=["chat"], dependencies=[Depends(RateLimit(30))])
+@router.post(
+    "/chat",
+    tags=["chat"],
+    dependencies=[Depends(RateLimit(get_settings().chat_messages_per_minute))],
+)
 async def chat(
     data: ChatIn,
     user: CurrentUser,

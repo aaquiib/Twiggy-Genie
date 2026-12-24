@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     llm_base_url: str | None = None  # for OpenAI-compatible services such as OpenRouter
     mcp_url: str = f"http://127.0.0.1:{os.getenv('PORT', '8000')}/mcp"
     chat_messages_per_day: int = 2000  # across all users, to cap spending
+    chat_messages_per_minute: int = 30  # per client address
 
     # Order safety
     confirmation_ttl_minutes: int = 10
