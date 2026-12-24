@@ -5,7 +5,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import accounts, shop
+from app.agent.runner import open_agent
+from app.api import accounts, chat, shop
 from app.config import get_settings
 from app.errors import ServiceError
 from app.mcp_server.http import mcp_routes
@@ -15,8 +16,8 @@ MCP_ROUTES = mcp_routes(mcp)
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    async with mcp.session_manager.run():
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async with mcp.session_manager.run(), open_agent() as app.state.agent:
         yield
 
 
@@ -29,6 +30,7 @@ app.add_middleware(
 )
 app.include_router(accounts.router)
 app.include_router(shop.router)
+app.include_router(chat.router)
 app.router.routes.extend(MCP_ROUTES)
 
 

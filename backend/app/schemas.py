@@ -198,6 +198,20 @@ class PlaceIn(BaseModel):
     confirmation_id: str
 
 
+class ChatIn(BaseModel):
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    conversation_id: uuid.UUID | None = None
+
+
+class ChatMessageOut(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str
+
+
+class ChatOut(BaseModel):
+    messages: list[ChatMessageOut]
+
+
 class OrderEventOut(BaseModel):
     status: OrderStatus
     at: datetime

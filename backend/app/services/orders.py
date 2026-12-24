@@ -6,13 +6,13 @@ import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.config import get_settings
 from app.errors import ServiceError
-from app.models import Cart, Confirmation, Order, OrderEvent, OrderItem, Profile, User
+from app.models import Cart, Confirmation, Order, OrderEvent, OrderItem, Profile, Restaurant, User
 from app.schemas import CartOut, LineOut, OrderEventOut, OrderOut, PreviewOut
 from app.services.cart import cart_out, check_dish, empty, load_cart
 from app.services.guardrails import unverifiable
@@ -243,6 +243,21 @@ async def _find(
 
 async def list_orders(session: AsyncSession, user: User) -> list[OrderOut]:
     return [order_out(order) for order in await session.scalars(_orders_of(user).limit(20))]
+
+
+async def usual_dishes(session: AsyncSession, user: User, limit: int = 5) -> list[str]:
+    """The user's most-ordered dishes, so Genie can offer 'your usual'."""
+    times = func.count()
+    rows = await session.execute(
+        select(OrderItem.dish_id, OrderItem.name, Restaurant.name, times)
+        .join(Order, OrderItem.order_id == Order.id)
+        .join(Restaurant, Order.restaurant_id == Restaurant.id)
+        .where(Order.user_id == user.id)
+        .group_by(OrderItem.dish_id, OrderItem.name, Restaurant.name)
+        .order_by(times.desc(), func.max(Order.placed_at).desc())
+        .limit(limit)
+    )
+    return [f"{name} ({dish_id}) from {place}, ordered {n}x" for dish_id, name, place, n in rows]
 
 
 async def track(session: AsyncSession, user: User, order_id: str | None = None) -> OrderOut:

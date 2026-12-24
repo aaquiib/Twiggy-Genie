@@ -7,6 +7,8 @@ from sqlalchemy import update
 
 from app.db import SessionLocal
 from app.models import Confirmation, OrderEvent, Restaurant
+from app.services.accounts import user_from_token
+from app.services.orders import usual_dishes
 
 DOSA = "D0001"  # veg, ₹343, restaurant R001 in Bengaluru
 
@@ -184,3 +186,23 @@ async def test_users_cannot_touch_each_others_orders(make_user):
     assert (await stranger.get(url)).status_code == 404
     assert (await stranger.post(f"{url}/cancel")).status_code == 404
     assert (await stranger.get("/api/orders")).json() == []
+
+
+async def test_order_stream_sends_the_status_and_ends(make_user):
+    client = await make_user()
+    url = await order_aged(client, 400)
+    events = (await client.get(f"{url}/stream")).text
+    assert events.count("event: order") == 1 and '"status": "DELIVERED"' in events
+    stranger = await make_user()
+    assert (await stranger.get(f"{url}/stream")).status_code == 404
+
+
+async def test_usual_dishes_come_from_past_orders(make_user):
+    client = await make_user()
+    await order_aged(client, 0)
+    await order_aged(client, 0)
+    token = client.headers["Authorization"].removeprefix("Bearer ")
+    async with SessionLocal() as session:
+        user = await user_from_token(session, token)
+        [usual] = await usual_dishes(session, user)
+    assert usual == "Mysore Masala Dosa (D0001) from Chaat Hub 1, ordered 2x"

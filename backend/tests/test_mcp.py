@@ -1,16 +1,13 @@
 """Use the official MCP client against a real server process."""
 
-import os
-import socket
-import subprocess
-import sys
-import time
 from contextlib import asynccontextmanager
 
 import httpx
 import pytest
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+
+from tests.server import run_server
 
 pytestmark = pytest.mark.xdist_group("mcp")  # share one server when tests run in parallel
 REQUIRED = {
@@ -27,22 +24,7 @@ REQUIRED = {
 
 @pytest.fixture(scope="module")
 def server():
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    process = subprocess.Popen([sys.executable, "run.py"], env=os.environ | {"PORT": str(port)})
-    url = f"http://127.0.0.1:{port}"
-    try:
-        for _ in range(150):
-            try:
-                httpx.get(f"{url}/health")
-                break
-            except httpx.TransportError:
-                time.sleep(0.2)
-        yield url
-    finally:
-        process.terminate()
-        process.wait(10)
+    yield from run_server()
 
 
 @asynccontextmanager

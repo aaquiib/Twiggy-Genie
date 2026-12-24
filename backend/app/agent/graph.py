@@ -1,0 +1,105 @@
+"""Genie as a LangGraph loop: the model picks tools, code checks consent and runs them."""
+
+from dataclasses import dataclass
+from typing import Any
+
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import (
+    AnyMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolCall,
+    ToolMessage,
+)
+from langchain_core.tools import BaseTool
+from langgraph.config import get_stream_writer
+from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.runtime import Runtime
+from mcp import ClientSession
+
+from app.agent.consent import agreed_preview
+from app.agent.events import result_events, summarize
+
+MAX_MESSAGES = 60
+TURNS_WITH_FULL_RESULTS = 3
+
+
+@dataclass
+class TurnContext:
+    """What one chat turn needs. It is not saved with the conversation."""
+
+    mcp: ClientSession  # connected as the signed-in user
+    tools: list[BaseTool]
+    prompt: str
+
+
+def shorten(messages: list[AnyMessage]) -> list[AnyMessage]:
+    """Keep recent messages, and drop large tool results from older turns to save tokens."""
+    messages = messages[-MAX_MESSAGES:]
+    turns = [i for i, message in enumerate(messages) if isinstance(message, HumanMessage)]
+    messages, turns = messages[turns[0] :], [i - turns[0] for i in turns]
+    recent = turns[-TURNS_WITH_FULL_RESULTS:][0]
+    return [
+        message.model_copy(update={"content": "Old result removed. Call the tool again if needed."})
+        if isinstance(message, ToolMessage) and i < recent
+        else message
+        for i, message in enumerate(messages)
+    ]
+
+
+def check_consent(call: ToolCall, messages: list[AnyMessage]) -> tuple[dict[str, Any], str | None]:
+    """Return the arguments to use, and a refusal if the user has not agreed."""
+    args = call["args"]
+    if call["name"] == "place_order":
+        preview = agreed_preview(messages)
+        if preview is None:
+            return args, (
+                "NOT_CONFIRMED: The user's newest message is not a plain yes to a preview. "
+                "Preview the current cart, ask for a yes and stop."
+            )
+        return {"confirmation_id": preview["confirmation_id"]}, None
+    if call["name"] == "preview_order" and args.get("acknowledged_total") is not None:
+        if agreed_preview(messages) is None:
+            args = {key: value for key, value in args.items() if key != "acknowledged_total"}
+    return args, None
+
+
+def build_graph(model: BaseChatModel, checkpointer):
+    async def think(state: MessagesState, runtime: Runtime[TurnContext]) -> dict:
+        context = runtime.context
+        messages = [SystemMessage(context.prompt), *shorten(state["messages"])]
+        return {"messages": [await model.bind_tools(context.tools).ainvoke(messages)]}
+
+    async def act(state: MessagesState, runtime: Runtime[TurnContext]) -> dict:
+        """Run tool calls one at a time, since a cart change must finish before a preview."""
+        emit = get_stream_writer()
+        results = []
+        for call in state["messages"][-1].tool_calls:
+            name = call["name"]
+            args, refusal = check_consent(call, state["messages"])
+            emit(("tool_start", {"id": call["id"], "name": name, "args": args}))
+            if refusal:
+                ok, text, data = False, refusal, {}
+            else:
+                result = await runtime.context.mcp.call_tool(name, args)
+                ok, data = not result.isError, result.structuredContent or {}
+                text = "\n".join(part.text for part in result.content if part.type == "text")
+            summary = summarize(name, ok, text, data)
+            emit(("tool_end", {"id": call["id"], "name": name, "ok": ok, "summary": summary}))
+            if ok:
+                for event in result_events(name, data):
+                    emit(event)
+            status = "success" if ok else "error"
+            results.append(ToolMessage(text, tool_call_id=call["id"], name=name, status=status))
+        return {"messages": results}
+
+    def next_step(state: MessagesState) -> str:
+        return "act" if state["messages"][-1].tool_calls else END
+
+    graph = StateGraph(MessagesState, context_schema=TurnContext)
+    graph.add_node("think", think)
+    graph.add_node("act", act)
+    graph.add_edge(START, "think")
+    graph.add_conditional_edges("think", next_step, ["act", END])
+    graph.add_edge("act", "think")
+    return graph.compile(checkpointer=checkpointer)

@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 
 from pydantic import Field, field_validator
@@ -13,6 +14,13 @@ class Settings(BaseSettings):
     login_token_days: int = 7
     eval_token_days: int = 60
     cors_origins: list[str] = ["http://localhost:3000"]
+
+    # Genie. The model is "provider:name", e.g. "google_genai:<model>" or "groq:<model>".
+    llm_model: str | None = None
+    llm_api_key: str | None = None
+    llm_base_url: str | None = None  # for OpenAI-compatible services such as OpenRouter
+    mcp_url: str = f"http://127.0.0.1:{os.getenv('PORT', '8000')}/mcp"
+    chat_messages_per_day: int = 2000  # across all users, to cap spending
 
     # Order safety
     confirmation_ttl_minutes: int = 10

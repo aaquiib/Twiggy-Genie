@@ -1,0 +1,154 @@
+"""Run one chat turn and stream what happens."""
+
+import asyncio
+import logging
+import time
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import httpx
+from langchain.chat_models import init_chat_model
+from langchain_core.messages import AIMessage, HumanMessage
+from langchain_mcp_adapters.tools import load_mcp_tools
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool
+
+from app.agent.events import Event
+from app.agent.graph import TurnContext, build_graph
+from app.agent.prompt import build_prompt
+from app.config import get_settings
+from app.db import SessionLocal
+from app.errors import ServiceError
+from app.models import User
+
+log = logging.getLogger(__name__)
+MAX_STEPS = 30  # model and tool steps in one turn
+
+
+class Agent:
+    def __init__(self, graph):
+        self.graph = graph
+        self.busy: set[str] = set()
+        self.day, self.messages_today = "", 0
+
+    def _config(self, user: User, conversation_id: uuid.UUID) -> dict:
+        # The user id is part of the key, so nobody can open another user's conversation.
+        thread_id = f"{user.id}:{conversation_id}"
+        return {"configurable": {"thread_id": thread_id}, "recursion_limit": MAX_STEPS}
+
+    async def history(self, user: User, conversation_id: uuid.UUID) -> list[dict[str, str]]:
+        state = await self.graph.aget_state(self._config(user, conversation_id))
+        roles = {HumanMessage: "user", AIMessage: "assistant"}
+        return [
+            {"role": roles[type(message)], "text": message.text}
+            for message in state.values.get("messages", [])
+            if type(message) in roles and message.text
+        ]
+
+    async def chat(
+        self, user: User, token: str, text: str, conversation_id: uuid.UUID
+    ) -> AsyncIterator[Event]:
+        """Yield events for one turn. Closing the iterator stops the turn."""
+        config = self._config(user, conversation_id)
+        thread_id = config["configurable"]["thread_id"]
+        if thread_id in self.busy:
+            raise ServiceError("BUSY", "Genie is still answering your last message.")
+        self._count_message()
+        self.busy.add(thread_id)
+        # The turn runs in its own task, so the MCP connection opens and closes in one place.
+        events: asyncio.Queue[Event | None] = asyncio.Queue()
+        turn = asyncio.create_task(self._turn(user, token, text, config, events))
+        try:
+            yield "conversation", {"conversation_id": str(conversation_id)}
+            while (event := await events.get()) is not None:
+                yield event
+        finally:
+            turn.cancel()
+            await asyncio.gather(turn, return_exceptions=True)
+            self.busy.discard(thread_id)
+
+    async def _turn(self, user: User, token: str, text: str, config: dict, events) -> None:
+        usage = {"llm_calls": 0, "input_tokens": 0, "output_tokens": 0}
+        try:
+            async with SessionLocal() as session:
+                prompt = await build_prompt(session, user)
+            async with connect_mcp(token) as mcp:
+                context = TurnContext(mcp=mcp, tools=await load_mcp_tools(mcp), prompt=prompt)
+                async for mode, chunk in self.graph.astream(
+                    {"messages": [HumanMessage(text)]},
+                    config,
+                    context=context,
+                    stream_mode=["messages", "custom", "updates"],
+                    durability="exit",  # save once per turn, so a stopped turn leaves no trace
+                ):
+                    if mode == "custom":
+                        events.put_nowait(chunk)
+                    elif mode == "messages" and isinstance(chunk[0], AIMessage):
+                        if chunk[0].text:
+                            events.put_nowait(("text", {"delta": chunk[0].text}))
+                    elif mode == "updates" and "think" in chunk:
+                        spent = chunk["think"]["messages"][-1].usage_metadata or {}
+                        usage["llm_calls"] += 1
+                        usage["input_tokens"] += spent.get("input_tokens", 0)
+                        usage["output_tokens"] += spent.get("output_tokens", 0)
+        except Exception:
+            log.exception("Chat turn failed")
+            message = "Something went wrong on our side. Please send that again."
+            events.put_nowait(("error", {"message": message}))
+        events.put_nowait(("done", {"usage": usage}))
+        events.put_nowait(None)
+
+    def _count_message(self) -> None:
+        today = time.strftime("%Y-%m-%d")
+        if today != self.day:
+            self.day, self.messages_today = today, 0
+        if self.messages_today >= get_settings().chat_messages_per_day:
+            raise ServiceError("CHAT_LIMIT", "Genie is resting for today.", status=429)
+        self.messages_today += 1
+
+
+@asynccontextmanager
+async def connect_mcp(token: str) -> AsyncIterator[ClientSession]:
+    """Connect to our own MCP server over HTTP, exactly as an outside client would."""
+    headers = {"Authorization": f"Bearer {token}"}
+    async with (
+        httpx.AsyncClient(headers=headers, timeout=30) as http,
+        streamable_http_client(get_settings().mcp_url, http_client=http) as (read, write, _),
+        ClientSession(read, write) as session,
+    ):
+        await session.initialize()
+        yield session
+
+
+@asynccontextmanager
+async def open_agent() -> AsyncIterator[Agent | None]:
+    """Start Genie with its chat memory, or None if no model is configured."""
+    settings = get_settings()
+    if not settings.llm_model:
+        log.warning("LLM_MODEL is not set, so chat is turned off")
+        yield None
+        return
+    options = {"base_url": settings.llm_base_url} if settings.llm_base_url else {}
+    model = init_chat_model(
+        settings.llm_model, api_key=settings.llm_api_key, temperature=0, **options
+    )
+    async with open_memory() as memory:
+        yield Agent(build_graph(model, memory))
+
+
+@asynccontextmanager
+async def open_memory() -> AsyncIterator[AsyncPostgresSaver]:
+    async with AsyncConnectionPool(
+        get_settings().database_url.replace("+psycopg", ""),
+        min_size=1,
+        max_size=5,
+        check=AsyncConnectionPool.check_connection,  # Neon closes idle connections
+        kwargs={"autocommit": True, "row_factory": dict_row},
+    ) as pool:
+        memory = AsyncPostgresSaver(pool)
+        await memory.setup()
+        yield memory
