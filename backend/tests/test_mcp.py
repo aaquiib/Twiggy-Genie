@@ -1,6 +1,7 @@
 """Use the official MCP client against a real server process."""
 
 import asyncio
+import uuid
 from contextlib import AsyncExitStack, asynccontextmanager
 
 import httpx
@@ -8,6 +9,7 @@ import pytest
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
+from app.services.accounts import create_token
 from tests.server import run_server
 
 pytestmark = pytest.mark.xdist_group("mcp")  # share one server when tests run in parallel
@@ -50,6 +52,17 @@ def test_token_is_required(server):
     message = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     for headers in ({}, {"Authorization": "Bearer wrong"}):
         assert httpx.post(f"{server}/mcp", json=message, headers=headers).status_code == 401
+
+
+def test_token_of_an_unknown_user_is_refused(server):
+    headers = {
+        "Authorization": f"Bearer {create_token(uuid.uuid4(), days=1)}",
+        "Accept": "application/json, text/event-stream",
+    }
+    params = {"name": "view_cart", "arguments": {}}
+    message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}
+    reply = httpx.post(f"{server}/mcp", json=message, headers=headers, timeout=30).json()["result"]
+    assert reply["isError"] and reply["structuredContent"]["error"]["code"] == "UNAUTHORIZED"
 
 
 async def test_tools_have_typed_schemas(server):

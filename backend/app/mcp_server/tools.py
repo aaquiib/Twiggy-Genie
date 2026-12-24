@@ -109,8 +109,10 @@ async def _run(
 ) -> CallToolResult:
     """Run a service call as the signed-in user. Refusals become clear tool errors."""
     async with SessionLocal() as session:
-        user = await session.get_one(User, ctx.request_context.request.scope["user_id"])
         try:
+            user = await session.get(User, ctx.request_context.request.scope["user_id"])
+            if user is None:
+                raise ServiceError("UNAUTHORIZED", "This account no longer exists.")
             data = await action(session, user)
         except ServiceError as error:
             return _refusal(error)

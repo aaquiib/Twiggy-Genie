@@ -6,8 +6,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.db import SessionLocal
-from app.services.accounts import user_from_token
+from app.services.accounts import read_token
 
 
 class RequireUser:
@@ -16,18 +15,17 @@ class RequireUser:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         scheme, _, token = Request(scope).headers.get("authorization", "").partition(" ")
-        user = None
-        if scheme.lower() == "bearer" and token:
-            async with SessionLocal() as session:
-                user = await user_from_token(session, token.strip())
-        if user is None:
+        # The signature proves who this is. Each tool then loads the user from the database, so
+        # checking there too would only make every request slower.
+        user_id = read_token(token.strip()) if scheme.lower() == "bearer" else None
+        if user_id is None:
             response = JSONResponse(
                 {"error": "invalid_token", "message": "Send a valid Twiggy bearer token."},
                 status_code=401,
                 headers={"WWW-Authenticate": "Bearer"},
             )
             return await response(scope, receive, send)
-        scope["user_id"] = user.id  # tools read the user from here, never from their arguments
+        scope["user_id"] = user_id  # tools read the user from here, never from their arguments
         await self.app(scope, receive, send)
 
 
