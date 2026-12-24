@@ -1,11 +1,11 @@
-name: Backend tests
+name: Tests
 
 on:
   push:
   pull_request:
 
 jobs:
-  test:
+  backend:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -28,8 +28,24 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked
       - run: uv run ruff check . && uv run ruff format --check .
-      - name: Prepare the test database
+      - name: Prepare the test database and chat tables
         env:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         run: uv run alembic upgrade head && uv run python -m scripts.seed
       - run: uv run pytest -n 4
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint && npm run typecheck && npm test
+      - run: npm run build
