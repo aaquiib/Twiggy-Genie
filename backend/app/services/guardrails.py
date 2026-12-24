@@ -6,47 +6,23 @@ from typing import Protocol
 
 LABELLED = {"dairy", "gluten", "peanut", "tree_nut", "soy", "egg", "shellfish"}
 
-ALLERGEN_WORDS = {
-    "milk": {"dairy"},
-    "lactose": {"dairy"},
-    "cheese": {"dairy"},
-    "paneer": {"dairy"},
-    "butter": {"dairy"},
-    "ghee": {"dairy"},
-    "curd": {"dairy"},
-    "dahi": {"dairy"},
-    "yogurt": {"dairy"},
-    "yoghurt": {"dairy"},
-    "cream": {"dairy"},
-    "malai": {"dairy"},
-    "khoya": {"dairy"},
-    "wheat": {"gluten"},
-    "maida": {"gluten"},
-    "atta": {"gluten"},
-    "sooji": {"gluten"},
-    "rava": {"gluten"},
-    "semolina": {"gluten"},
-    "groundnut": {"peanut"},
-    "moongphali": {"peanut"},
-    "nut": {"peanut", "tree_nut"},
-    "treenut": {"tree_nut"},
-    "cashew": {"tree_nut"},
-    "almond": {"tree_nut"},
-    "walnut": {"tree_nut"},
-    "pistachio": {"tree_nut"},
-    "soya": {"soy"},
-    "soybean": {"soy"},
-    "tofu": {"soy"},
-    "mayo": {"egg"},
-    "mayonnaise": {"egg"},
-    "prawn": {"shellfish"},
-    "shrimp": {"shellfish"},
-    "crab": {"shellfish"},
-    "lobster": {"shellfish"},
-    "crustacean": {"shellfish"},
-    "seafood": {"shellfish", "fish"},
-    "fish": {"fish"},  # not labelled in the menu data, so matched by dish name
+# Everyday English and Hindi words for each label.
+WORDS_FOR_LABEL = {
+    "dairy": "milk lactose whey casein cheese paneer butter ghee curd dahi yogurt yoghurt cream "
+    "malai khoya mawa buttermilk chaas lassi makhan doodh दूध दही पनीर घी मक्खन मलाई",
+    "gluten": "wheat maida atta sooji suji rava semolina gehu गेहूं गेहूँ मैदा सूजी आटा",
+    "peanut": "groundnut moongphali moongfali mungfali nut मूंगफली मूँगफली",
+    "tree_nut": "treenut nut cashew cashewnut kaju almond badam walnut akhrot pistachio pista "
+    "hazelnut pecan macadamia काजू बादाम अखरोट पिस्ता मेवा",
+    "soy": "soya soybean tofu सोया",
+    "egg": "anda mayo mayonnaise अंडा अंडे",
+    "shellfish": "prawn shrimp crab lobster crustacean jhinga seafood झींगा केकड़ा",
+    "fish": "fish machli machhli seafood मछली",  # not labelled, so matched by dish name
 }
+ALLERGEN_WORDS: dict[str, set[str]] = {}
+for _label, _words in WORDS_FOR_LABEL.items():
+    for _word in _words.split():
+        ALLERGEN_WORDS.setdefault(_word, set()).add(_label)
 
 DIET_WORDS = {
     "vegetarian": "veg",
@@ -88,9 +64,12 @@ def normalize_allergens(words: list[str]) -> list[str]:
     """Map everyday words to dataset labels: 'milk' to dairy, 'nuts' to peanut and tree_nut."""
     found: set[str] = set()
     for word in words:
-        key = re.sub(r"[^a-z]+", "_", word.lower()).strip("_")
+        key = re.sub(r"[^a-z\u0900-\u097f]+", "_", word.lower()).strip("_")  # Latin and Hindi
         key = re.sub(r"_(allergy|allergies|free|products?)$", "", key)
-        if key in ("", "none", "no", "nil"):
+        if key in ("none", "no", "nil"):
+            continue
+        if not key:  # another script: keep it, so the user is told it cannot be checked
+            found |= {word.strip().lower()} if re.search(r"\w", word) else set()
             continue
         whole = _lookup(key)
         # "cashew nuts" is not a known phrase, so fall back to its known words.

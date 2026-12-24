@@ -145,6 +145,24 @@ def test_hours_past_midnight(monkeypatch):
 
 
 @pytest.mark.parametrize(
+    ("query", "terms", "expected"),
+    [
+        ("less spicy paneer", ["paneer"], {"max_spice": 2}),
+        ("not too spicy biryani", ["biryani"], {"max_spice": 2}),
+        ("something spicy under 300", [], {"min_spice": 3, "max_price": 300}),
+        ("dosa under ₹250 in 30 minutes", ["dosa"], {"max_price": 250, "max_eta": 30}),
+        ("quick lunch within 30 mins", [], {"max_eta": 30}),
+        ("chicken biryani for 2", ["chicken", "biryani"], {}),
+        ("Dosa House 41", ["dosa", "house", "41"], {}),
+    ],
+)
+def test_limits_in_the_query_become_filters(query, terms, expected):
+    found, filters = read_query(SearchFilters(query=query))
+    assert found == terms
+    assert filters.model_dump(exclude_defaults=True, exclude={"query"}) == expected
+
+
+@pytest.mark.parametrize(
     ("query", "terms", "avoid"),
     [
         ("dairy-free dessert", ["dessert"], ["dairy"]),

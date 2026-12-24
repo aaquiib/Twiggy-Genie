@@ -3,6 +3,7 @@
 import re
 from collections import Counter
 from datetime import datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
@@ -30,7 +31,8 @@ FILLER_WORDS = set(
     "a an the some any something anything food foods dish dishes meal meals order get me i want "
     "need please for with and or of in from under non vegetarian veg jain spicy hot lunch dinner "
     "breakfast snack light cheap best good nice tasty popular recommended options one two three "
-    "four five people".split()
+    "four five people mild quick quickly fast deliver delivered delivery arrives that rs "
+    "rupees".split()
 )
 SYNONYMS = {"biriyani": "biryani", "briyani": "biryani", "biriani": "biryani", "panner": "paneer"}
 SYNONYMS |= dict.fromkeys(["sweet", "sweets", "mithai"], "dessert")
@@ -74,9 +76,28 @@ def dish_out(dish: Dish, travel: int) -> dict:
 
 
 def read_query(filters: SearchFilters) -> tuple[list[str], SearchFilters]:
-    """Split the query into words to match, turning 'spicy', 'jain' or 'dairy-free' into filters."""
+    """Split the query into words to match, turning 'spicy' or 'under 300' into filters."""
     text = re.sub(r"\bnon[\s-]*veg(etarian)?\b", " ", (filters.query or "").lower())
     avoid = set(filters.exclude_allergens)
+    updates: dict[str, Any] = {}
+
+    def take(pattern: str) -> re.Match | None:
+        """Find a phrase and remove it, so its words are not searched for."""
+        nonlocal text
+        match = re.search(pattern, text)
+        if match:
+            text = text[: match.start()] + " " + text[match.end() :]
+        return match
+
+    if minutes := take(r"(?:\b(?:in|within|under)\s+)?\b(\d{1,3})\s*min(?:ute)?s?\b"):
+        updates["max_eta"] = filters.max_eta or int(minutes[1]) or None
+    if price := take(r"\b(?:under|below|within|less than|up ?to)\s*(?:₹|rs\.?)?\s*(\d{2,5})\b"):
+        updates["max_price"] = filters.max_price or int(price[1]) or None
+    take(r"\bfor\s+\d{1,2}\b")
+    no_spice_limit = filters.min_spice is None and filters.max_spice is None
+    less_spicy = take(r"\b(?:less|not|non|no|without)[\s-]+(?:too\s+|very\s+|so\s+)?spicy\b")
+    if less_spicy and no_spice_limit:
+        updates["max_spice"] = 2
 
     allergen = r"((?:tree\s*)?[a-z]+)"
 
@@ -89,9 +110,12 @@ def read_query(filters: SearchFilters) -> tuple[list[str], SearchFilters]:
 
     text = re.sub(rf"\b(?:{allergen}[\s-]free|(?:no|without)\s+{allergen})\b", read_allergen, text)
     words = re.findall(r"[a-z0-9]+", text)
-    updates = {"exclude_allergens": sorted(avoid)}
-    if "spicy" in words and filters.min_spice is None and filters.max_spice is None:
-        updates["min_spice"] = 3
+    updates["exclude_allergens"] = sorted(avoid)
+    if no_spice_limit and not less_spicy:
+        if "mild" in words:
+            updates["max_spice"] = 1
+        elif "spicy" in words:
+            updates["min_spice"] = 3
     if filters.diet is None:
         if "jain" in words:
             updates["diet"] = "jain"
