@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ProfileFields } from "@/components/account/profile-fields";
+import { Backdrop } from "@/components/art/street";
 import { Notice } from "@/components/notice";
 import { useShop } from "@/components/shop-provider";
 import { api } from "@/lib/api";
@@ -12,28 +13,31 @@ export default function ProfilePage() {
   const { profile, profileError, loadProfile, profileSaved } = useShop();
 
   return (
-    <main className="flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-xl px-4 py-8">
-        <h1 className="mb-6 text-3xl">Your profile</h1>
-        {profile ? (
-          <ProfileEditor profile={profile} onSaved={profileSaved} />
-        ) : profileError ? (
-          <Notice
-            action={
-              <button type="button" onClick={loadProfile} className="btn underline">
-                Try again
-              </button>
-            }
-          >
-            {profileError}
-          </Notice>
-        ) : (
-          <div role="status" aria-label="Loading your profile" className="space-y-4">
-            <div className="skeleton h-20" />
-            <div className="skeleton h-11" />
-            <div className="skeleton h-32" />
-          </div>
-        )}
+    <main className="relative isolate min-h-0 flex-1">
+      <Backdrop />
+      <div className="absolute inset-0 overflow-y-auto">
+        <div className="mx-auto max-w-xl px-4 pt-14 pb-10">
+          <h1 className="mb-6 text-3xl">Your profile</h1>
+          {profile ? (
+            <ProfileEditor profile={profile} onSaved={profileSaved} />
+          ) : profileError ? (
+            <Notice
+              action={
+                <button type="button" onClick={loadProfile} className="btn underline">
+                  Try again
+                </button>
+              }
+            >
+              {profileError}
+            </Notice>
+          ) : (
+            <div role="status" aria-label="Loading your profile" className="space-y-4">
+              <div className="skeleton h-20" />
+              <div className="skeleton h-11" />
+              <div className="skeleton h-32" />
+            </div>
+          )}
+        </div>
       </div>
     </main>
   );
