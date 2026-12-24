@@ -214,3 +214,25 @@ async def test_moving_city_empties_the_cart(make_user):
     profile = (await client.get("/api/profile")).json() | {"city": "Pune", "lat": None, "lng": None}
     assert (await client.put("/api/profile", json=profile)).status_code == 200
     assert (await client.get("/api/cart")).json()["items"] == []
+
+
+async def test_an_order_ends_every_older_preview(make_user):
+    client = await make_user()
+    await add(client, quantity=7)  # ₹2,401
+    older = await preview(client)
+    agreed = await preview(client, acknowledged_total=2401)
+    assert (await place(client, agreed["confirmation_id"])).status_code == 201
+    await add(client, quantity=7)
+    assert code(await place(client, older["confirmation_id"])) == "CONFIRMATION_USED"
+    # The new cart was never shown, so it cannot be agreed to yet.
+    assert (await preview(client, acknowledged_total=2401))["needs_second_confirmation"]
+
+
+async def test_cancelled_orders_are_not_usual(make_user):
+    client = await make_user()
+    await add(client)
+    order = (await place(client, (await preview(client))["confirmation_id"])).json()
+    await client.post(f"/api/orders/{order['order_id']}/cancel")
+    token = client.headers["Authorization"].removeprefix("Bearer ")
+    async with SessionLocal() as session:
+        assert await usual_dishes(session, await user_from_token(session, token)) == []

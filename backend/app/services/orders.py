@@ -6,7 +6,7 @@ import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -65,7 +65,7 @@ async def preview(
         raise ServiceError(
             "OVER_MAX_TOTAL",
             f"The cart costs ₹{cart.total:,}, above the limit of ₹{max_total:,}.",
-            "Remove something or pick cheaper dishes.",
+            "Remove something or pick cheaper dishes. Only the user can raise the limit.",
         )
 
     now, cart_hash = _now(), _cart_hash(cart, user.profile)
@@ -78,6 +78,7 @@ async def preview(
                 exists().where(
                     Confirmation.user_id == user.id,
                     Confirmation.cart_hash == cart_hash,
+                    Confirmation.used_at.is_(None),
                     Confirmation.created_at > now - SECOND_ASK_WINDOW,
                 )
             )
@@ -130,7 +131,7 @@ async def place(session: AsyncSession, user: User, confirmation_id: str) -> Orde
     if confirmation.used_at:
         raise ServiceError(
             "CONFIRMATION_USED",
-            "This confirmation id was already used to place an order.",
+            "An order was already placed with this preview or after it.",
             "Use track_order to see it.",
         )
     if confirmation.expires_at <= _now():
@@ -149,7 +150,12 @@ async def place(session: AsyncSession, user: User, confirmation_id: str) -> Orde
         )
 
     now, settings = _now(), get_settings()
-    confirmation.used_at = now
+    # One order ends every open preview, so an old id cannot order a cart built later.
+    await session.execute(
+        update(Confirmation)
+        .where(Confirmation.user_id == user.id, Confirmation.used_at.is_(None))
+        .values(used_at=now)
+    )
     order = Order(
         id=uuid.uuid4(),
         user_id=user.id,
@@ -229,7 +235,7 @@ async def _find(
     session: AsyncSession, user: User, order_id: str | None, lock: bool = False
 ) -> Order:
     query = _orders_of(user).limit(1)
-    if order_id:
+    if order_id is not None:
         try:
             query = query.where(Order.id == uuid.UUID(order_id.strip()))
         except ValueError:
@@ -249,11 +255,12 @@ async def list_orders(session: AsyncSession, user: User) -> list[OrderOut]:
 async def usual_dishes(session: AsyncSession, user: User, limit: int = 5) -> list[str]:
     """The user's most-ordered dishes, so Genie can offer 'your usual'."""
     times = func.count()
+    cancelled = exists().where(OrderEvent.order_id == Order.id, OrderEvent.status == "CANCELLED")
     rows = await session.execute(
         select(OrderItem.dish_id, OrderItem.name, Restaurant.name, times)
         .join(Order, OrderItem.order_id == Order.id)
         .join(Restaurant, Order.restaurant_id == Restaurant.id)
-        .where(Order.user_id == user.id)
+        .where(Order.user_id == user.id, ~cancelled)
         .group_by(OrderItem.dish_id, OrderItem.name, Restaurant.name)
         .order_by(times.desc(), func.max(Order.placed_at).desc())
         .limit(limit)
@@ -263,7 +270,7 @@ async def usual_dishes(session: AsyncSession, user: User, limit: int = 5) -> lis
 
 async def track(session: AsyncSession, user: User, order_id: str | None = None) -> OrderOut:
     """Without an id, track the latest order."""
-    return order_out(await _find(session, user, order_id))
+    return order_out(await _find(session, user, order_id or None))
 
 
 async def cancel(session: AsyncSession, user: User, order_id: str) -> OrderOut:

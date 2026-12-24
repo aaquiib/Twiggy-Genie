@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     AfterValidator,
@@ -12,6 +12,7 @@ from pydantic import (
     EmailStr,
     Field,
     StringConstraints,
+    model_validator,
 )
 
 from app.services.geo import normalize_city
@@ -72,6 +73,19 @@ class EvalTokenIn(BaseModel):
     allergens: Allergens = []
     city: City = "Bengaluru"
     budget: Budget | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_loose_input(cls, data: Any) -> Any:
+        """Test scripts may send null for "not set", one allergen as text, or a budget of 0."""
+        if not isinstance(data, dict):
+            return data
+        data = {key: value for key, value in data.items() if value is not None}
+        if isinstance(data.get("allergens"), str):
+            data["allergens"] = data["allergens"].split(",")
+        if isinstance(data.get("budget"), int | float):
+            data["budget"] = int(data["budget"]) or None
+        return data
 
 
 class TokenOut(BaseModel):

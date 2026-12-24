@@ -59,3 +59,14 @@ async def test_eval_token_matches_the_contract(anonymous, make_user):
     assert (profile["allergens"], profile["default_budget"]) == (["peanut"], 500)
     minimal = await anonymous.post("/api/eval/token", json={"diet": "veg", "allergens": []})
     assert list(minimal.json()) == ["token"]
+
+
+async def test_eval_token_accepts_loose_input(anonymous):
+    body = {"diet": "veg", "allergens": "Peanuts, milk", "city": None, "budget": 0}
+    token = (await anonymous.post("/api/eval/token", json=body)).json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    profile = (await anonymous.get("/api/profile", headers=headers)).json()
+    assert (profile["allergens"], profile["city"]) == (["dairy", "peanut"], "Bengaluru")
+    assert profile["default_budget"] is None
+    body = {"diet": "veg", "allergens": None, "budget": 499.5}
+    assert (await anonymous.post("/api/eval/token", json=body)).status_code == 200
