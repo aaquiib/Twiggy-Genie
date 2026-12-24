@@ -90,10 +90,19 @@ def _singular(word: str) -> str:
     return word[:-1] if len(word) > 3 and word.endswith("s") else word
 
 
-def _mentions(dish: Dish, terms: list[str]) -> bool:
-    place = dish.restaurant
-    text = f"{dish.name} {place.cuisine} {place.name} {place.id}".lower()
-    return all(term in text for term in terms)
+def _match(dishes: list[Dish], terms: list[str], cuisine: str) -> list[Dish]:
+    """Prefer dish and cuisine names. Use restaurant names only if those give nothing, because
+    'Dosa Junction' may not sell a single dosa."""
+    dishes = [dish for dish in dishes if cuisine in dish.restaurant.cuisine.lower()]
+
+    def text(dish: Dish) -> str:
+        return f"{dish.name} {dish.restaurant.cuisine}".lower()
+
+    def text_with_place(dish: Dish) -> str:
+        return f"{text(dish)} {dish.restaurant.name} {dish.restaurant.id}".lower()
+
+    by_dish = [dish for dish in dishes if all(term in text(dish) for term in terms)]
+    return by_dish or [d for d in dishes if all(term in text_with_place(d) for term in terms)]
 
 
 async def search(session: AsyncSession, profile: Profile, filters: SearchFilters) -> SearchOut:
@@ -112,11 +121,7 @@ async def search(session: AsyncSession, profile: Profile, filters: SearchFilters
     )
     dishes = rows.all()
     cuisine = _singular((filters.cuisine or "").strip().lower())
-    matches = [
-        dish
-        for dish in dishes
-        if cuisine in dish.restaurant.cuisine.lower() and _mentions(dish, terms)
-    ]
+    matches = _match(dishes, terms, cuisine)
     available = [d for d in matches if filters.include_closed or is_accepting_orders(d.restaurant)]
 
     safe, blocked = [], Counter()

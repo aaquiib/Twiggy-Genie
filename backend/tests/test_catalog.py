@@ -76,6 +76,15 @@ async def test_query_words_become_filters(make_user):
     assert all(d["veg_type"] == "veg" and d["spice_level"] >= 3 for d in dishes)
 
 
+async def test_dish_names_win_over_restaurant_names(make_user):
+    client = await make_user()  # Bengaluru has a dessert shop called Dosa Junction 7
+    for query, expected in (("dosa", "dosa"), ("dosa junction", "")):
+        params = {"query": query, "limit": 20}
+        places = (await client.get("/api/restaurants", params=params)).json()["restaurants"]
+        assert places
+        assert all(expected in d["name"].lower() for p in places for d in p["dishes"])
+
+
 async def test_menu_marks_blocked_dishes(make_user):
     client = await make_user("veg", ["gluten"])
     menu = (await client.get("/api/restaurants/R001/menu")).json()
