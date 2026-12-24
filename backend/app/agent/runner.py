@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 import uuid
+from collections import Counter
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -28,13 +29,14 @@ from app.models import User
 
 log = logging.getLogger(__name__)
 MAX_STEPS = 30  # model and tool steps in one turn
+STOP_WAIT_SECONDS = 4
 
 
 class Agent:
     def __init__(self, graph):
         self.graph = graph
-        self.busy: set[str] = set()
-        self.day, self.messages_today = "", 0
+        self.busy: dict[str, asyncio.Task] = {}  # running turns by conversation
+        self.day, self.messages = "", Counter()
 
     def _config(self, user: User, conversation_id: uuid.UUID) -> dict:
         # The user id is part of the key, so nobody can open another user's conversation.
@@ -56,21 +58,25 @@ class Agent:
         """Yield events for one turn. Closing the iterator stops the turn."""
         config = self._config(user, conversation_id)
         thread_id = config["configurable"]["thread_id"]
-        if thread_id in self.busy:
+        for _ in range(STOP_WAIT_SECONDS * 10):  # the last turn may still be stopping
+            if thread_id not in self.busy:
+                break
+            await asyncio.sleep(0.1)
+        else:
             raise ServiceError("BUSY", "Genie is still answering your last message.")
-        self._count_message()
-        self.busy.add(thread_id)
+        self._count_message(user)
         # The turn runs in its own task, so the MCP connection opens and closes in one place.
         events: asyncio.Queue[Event | None] = asyncio.Queue()
         turn = asyncio.create_task(self._turn(user, token, text, config, events))
+        # The task itself frees the conversation. Cleanup code here could be cut short by Stop.
+        self.busy[thread_id] = turn
+        turn.add_done_callback(lambda _: self.busy.pop(thread_id))
         try:
             yield "conversation", {"conversation_id": str(conversation_id)}
             while (event := await events.get()) is not None:
                 yield event
         finally:
             turn.cancel()
-            await asyncio.gather(turn, return_exceptions=True)
-            self.busy.discard(thread_id)
 
     async def _turn(self, user: User, token: str, text: str, config: dict, events) -> None:
         usage = {"llm_calls": 0, "input_tokens": 0, "cached_tokens": 0, "output_tokens": 0}
@@ -105,13 +111,15 @@ class Agent:
         events.put_nowait(("done", {"usage": usage}))
         events.put_nowait(None)
 
-    def _count_message(self) -> None:
-        today = time.strftime("%Y-%m-%d")
+    def _count_message(self, user: User) -> None:
+        today, settings = time.strftime("%Y-%m-%d"), get_settings()
         if today != self.day:
-            self.day, self.messages_today = today, 0
-        if self.messages_today >= get_settings().chat_messages_per_day:
+            self.day, self.messages = today, Counter()
+        if self.messages[user.id] >= settings.chat_messages_per_user:
+            raise ServiceError("CHAT_LIMIT", "You have reached today's chat limit.", status=429)
+        if self.messages.total() >= settings.chat_messages_per_day:
             raise ServiceError("CHAT_LIMIT", "Genie is resting for today.", status=429)
-        self.messages_today += 1
+        self.messages[user.id] += 1
 
 
 @asynccontextmanager
@@ -135,8 +143,14 @@ async def open_agent() -> AsyncIterator[Agent | None]:
         log.warning("LLM_MODEL is not set, so chat is turned off")
         yield None
         return
+    try:
+        model = create_model(settings)
+    except Exception:  # a wrong chat setting must not take the shop and the MCP server down
+        log.exception("The model settings do not work, so chat is turned off")
+        yield None
+        return
     async with open_memory() as memory:
-        yield Agent(build_graph(create_model(settings), memory))
+        yield Agent(build_graph(model, memory))
 
 
 def create_model(settings: Settings) -> BaseChatModel:

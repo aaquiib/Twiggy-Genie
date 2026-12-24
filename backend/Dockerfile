@@ -4,5 +4,5 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev
 COPY . .
-ENV PATH="/app/.venv/bin:$PATH" HOST=0.0.0.0 PYTHONUNBUFFERED=1
+ENV PATH="/app/.venv/bin:$PATH" HOST=0.0.0.0 FORWARDED_ALLOW_IPS=* PYTHONUNBUFFERED=1
 CMD ["sh", "-c", "alembic upgrade head && python -m scripts.seed && python run.py"]

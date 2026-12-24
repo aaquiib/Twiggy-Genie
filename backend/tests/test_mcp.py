@@ -1,6 +1,7 @@
 """Use the official MCP client against a real server process."""
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import AsyncExitStack, asynccontextmanager
 
 import httpx
 import pytest
@@ -109,3 +110,33 @@ async def test_injected_text_is_never_sent(server):
             menu = await session.call_tool("get_menu", {"restaurant_id": restaurant_id})
             assert len(menu.structuredContent["dishes"]) == 25
             assert "favourites in" not in menu.model_dump_json()
+
+
+async def test_open_streams_do_not_block_the_server(server):
+    """Each stream used to keep a database connection, so 25 of them froze everything."""
+    token = httpx.post(f"{server}/api/eval/token", json={}, timeout=30).json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    async with httpx.AsyncClient(base_url=server, headers=headers, timeout=30) as client:
+        await client.post("/api/cart/items", json={"dish_id": "D0001"})
+        shown = (await client.post("/api/orders/preview", json={})).json()
+        body = {"confirmation_id": shown["confirmation_id"]}
+        order = (await client.post("/api/orders", json=body)).json()
+
+        async with AsyncExitStack() as streams:
+            url = f"/api/orders/{order['order_id']}/stream"
+            opened = [streams.enter_async_context(client.stream("GET", url)) for _ in range(25)]
+            for response in await asyncio.gather(*opened):
+                assert await anext(response.aiter_lines()) == "event: order"
+            assert (await client.get("/api/profile")).status_code == 200
+
+
+async def test_odd_ids_are_refused_without_details(server):
+    async with connect(server) as session:
+        await session.call_tool("add_to_cart", {"dish_id": "D0001"})
+        preview = (await session.call_tool("preview_order", {})).structuredContent
+        ids = {"confirmation_id": preview["confirmation_id"]}
+        await session.call_tool("place_order", ids)
+        # An empty id must not cancel the latest order.
+        assert code(await session.call_tool("cancel_order", {"order_id": ""})) == "NOT_FOUND"
+        broken = await session.call_tool("add_to_cart", {"dish_id": "D0001\x00"})
+        assert code(broken) == "INTERNAL_ERROR" and "SELECT" not in broken.content[0].text

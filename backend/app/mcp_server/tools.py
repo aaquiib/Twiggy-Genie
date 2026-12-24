@@ -1,5 +1,6 @@
 """The Twiggy MCP tools. Each one is a thin wrapper: all rules live in app/services."""
 
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal
 
@@ -23,6 +24,8 @@ from app.schemas import (
     SearchOut,
 )
 from app.services import cart, catalog, orders
+
+log = logging.getLogger(__name__)
 
 INSTRUCTIONS = """\
 Twiggy delivers food in Bengaluru, Chennai, Delhi, Hyderabad, Mumbai and Pune. Prices are in \
@@ -91,6 +94,16 @@ COMMITS = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHin
 DishId = Annotated[str, Field(description="Dish id such as D0001")]
 
 
+def _refusal(error: ServiceError) -> CallToolResult:
+    details = ToolError(code=error.code, message=error.message, suggestion=error.suggestion)
+    text = f"{error.code}: {error.message} {error.suggestion}".strip()
+    return CallToolResult(
+        isError=True,
+        content=[TextContent(type="text", text=text)],
+        structuredContent={"ok": False, "error": details.model_dump()},
+    )
+
+
 async def _run(
     ctx: Context, action: Callable[[AsyncSession, User], Awaitable[BaseModel]]
 ) -> CallToolResult:
@@ -100,13 +113,10 @@ async def _run(
         try:
             data = await action(session, user)
         except ServiceError as error:
-            details = ToolError(code=error.code, message=error.message, suggestion=error.suggestion)
-            text = f"{error.code}: {error.message} {error.suggestion}".strip()
-            return CallToolResult(
-                isError=True,
-                content=[TextContent(type="text", text=text)],
-                structuredContent={"ok": False, "error": details.model_dump()},
-            )
+            return _refusal(error)
+        except Exception:  # the details may hold SQL, so they go to the log only
+            log.exception("MCP tool failed")
+            return _refusal(ServiceError("INTERNAL_ERROR", "Something went wrong.", "Try again."))
     return CallToolResult(
         content=[TextContent(type="text", text=data.model_dump_json(exclude_none=True))],
         structuredContent={"ok": True} | data.model_dump(mode="json", exclude_none=True),

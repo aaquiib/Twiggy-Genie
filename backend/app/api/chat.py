@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
 
-from app.agent.events import Event
+from app.agent.events import PING, Event
 from app.agent.runner import Agent
 from app.api.deps import CurrentUser, RateLimit, Session, bearer
 from app.config import get_settings
@@ -23,6 +23,7 @@ from app.services import orders
 
 router = APIRouter(prefix="/api")
 ORDER_POLL_SECONDS = 3
+PING_SECONDS = 15  # hosting proxies cut streams that stay silent
 
 
 def get_agent(request: Request) -> Agent:
@@ -38,6 +39,9 @@ def event_stream(events: AsyncIterator[Event]) -> StreamingResponse:
     async def lines() -> AsyncIterator[str]:
         async with aclosing(events):
             async for name, data in events:
+                if (name, data) == PING:
+                    yield ": ping\n\n"  # an SSE comment, which browsers skip
+                    continue
                 yield f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
     headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
@@ -88,12 +92,16 @@ async def stream_order(order_id: str, user: CurrentUser, session: Session) -> St
 
 
 async def order_events(user: User, order_id: str) -> AsyncIterator[Event]:
-    status = None
+    status, silent = None, 0
     while status not in ("DELIVERED", "CANCELLED"):
         async with SessionLocal() as session:
             order = await orders.track(session, user, order_id)
         if order.status != status:
-            status = order.status
+            status, silent = order.status, 0
             yield "order", order.model_dump(mode="json")
+        elif silent >= PING_SECONDS:
+            silent = 0
+            yield PING
         else:
             await asyncio.sleep(ORDER_POLL_SECONDS)
+            silent += ORDER_POLL_SECONDS

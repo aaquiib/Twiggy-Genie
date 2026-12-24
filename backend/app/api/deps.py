@@ -11,7 +11,9 @@ from app.errors import ServiceError
 from app.models import User
 from app.services.accounts import user_from_token
 
-Session = Annotated[AsyncSession, Depends(get_session)]
+# "function" gives the connection back before the reply is sent. Otherwise every open chat or order
+# stream would keep one, and a few dozen of them would block the whole server.
+Session = Annotated[AsyncSession, Depends(get_session, scope="function")]
 bearer = HTTPBearer(auto_error=False)
 
 

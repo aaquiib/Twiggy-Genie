@@ -1,8 +1,10 @@
+import json
 import os
 from functools import lru_cache
+from typing import Annotated
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -13,7 +15,7 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(min_length=32)
     login_token_days: int = 7
     eval_token_days: int = 60
-    cors_origins: list[str] = ["http://localhost:3000"]
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
 
     # Genie. The model is "provider:name", e.g. "google_genai:<model>" or "groq:<model>".
     llm_model: str | None = None
@@ -22,6 +24,7 @@ class Settings(BaseSettings):
     llm_reasoning: str | None = None  # OpenAI reasoning effort, e.g. "low"
     mcp_url: str = f"http://127.0.0.1:{os.getenv('PORT', '8000')}/mcp"
     chat_messages_per_day: int = 500  # across all users, to cap spending
+    chat_messages_per_user: int = 100  # per day, so one user cannot use up the total
     chat_messages_per_minute: int = 30  # per client address
 
     # Order safety
@@ -38,6 +41,14 @@ class Settings(BaseSettings):
     preparing_after: int = 120
     out_for_delivery_after: int = 210
     delivered_after: int = 330
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def split_origins(cls, value: str | list[str]) -> list[str]:
+        """Accept a JSON list or plain addresses separated by commas."""
+        if isinstance(value, str):
+            value = json.loads(value) if value.startswith("[") else value.split(",")
+        return [origin.strip().rstrip("/") for origin in value if origin.strip()]
 
     @field_validator("database_url", "test_database_url")
     @classmethod

@@ -3,16 +3,18 @@
 import json
 import uuid
 
+import anyio
 import pytest
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, AIMessageChunk
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
 from app.agent.consent import is_yes
-from app.agent.graph import build_graph
-from app.agent.runner import Agent, open_memory
-from app.config import get_settings
+from app.agent.graph import build_graph, shorten
+from app.agent.runner import Agent, open_agent, open_memory
+from app.config import Settings, get_settings
 from app.db import SessionLocal
+from app.errors import ServiceError
 from app.services.accounts import user_from_token
 from tests.server import run_server
 
@@ -115,6 +117,19 @@ async def talk(server, anonymous, monkeypatch, model):
             model.steps[:] = steps
             return [event async for event in agent.chat(user, token, text, conversation_id)]
 
+        async def send_and_stop(text, *steps):
+            """Drop the request at the first tool call, as the web server does on Stop."""
+            model.steps[:] = steps
+            async with anyio.create_task_group() as request:
+
+                async def read():
+                    async for event, _ in agent.chat(user, token, text, conversation_id):
+                        if event == "tool_start":
+                            request.cancel_scope.cancel()
+
+                request.start_soon(read)
+
+        send.and_stop = send_and_stop
         send.history = lambda: agent.history(user, conversation_id)
         yield send
 
@@ -181,3 +196,37 @@ async def test_chat_is_off_without_a_model(server, anonymous):
     headers = {"Authorization": f"Bearer {token}"}
     reply = httpx.post(f"{server}/api/chat", json={"message": "hi"}, headers=headers)
     assert reply.status_code == 503
+
+
+def test_an_unanswered_tool_call_is_left_out():
+    """Pressing Stop during a tool call must not break the rest of the conversation."""
+    call = {"id": "1", "name": "view_cart", "args": {}}
+    stopped = [HumanMessage("dosa"), AIMessage("", tool_calls=[call]), HumanMessage("hello")]
+    assert [message.type for message in shorten(stopped)] == ["human", "human"]
+    answered = [*stopped[:2], ToolMessage("ok", tool_call_id="1"), stopped[2]]
+    assert len(shorten(answered)) == 4
+
+
+async def test_chat_goes_on_after_stop(talk):
+    await talk.and_stop("order a dosa", ("add_to_cart", DOSA), "Added.")
+    events = await talk("what is in my cart?", ("view_cart", {}), "Here it is.")
+    assert not results(events, "error") and results(events)[0]["ok"]
+
+
+async def test_daily_limits(talk, monkeypatch):
+    monkeypatch.setattr(get_settings(), "chat_messages_per_user", 1)
+    await talk("hi", "Hello!")
+    with pytest.raises(ServiceError, match="today's chat limit"):
+        await talk("hi again", "Hello!")
+
+
+async def test_wrong_model_settings_only_turn_chat_off(monkeypatch):
+    monkeypatch.setattr(get_settings(), "llm_model", "nonsense:model")
+    async with open_agent() as agent:
+        assert agent is None
+
+
+@pytest.mark.parametrize("text", ["https://a.app/, http://b", '["https://a.app", "http://b"]'])
+def test_origins_can_be_plain_or_json(monkeypatch, text):
+    monkeypatch.setenv("CORS_ORIGINS", text)
+    assert Settings().cors_origins == ["https://a.app", "http://b"]

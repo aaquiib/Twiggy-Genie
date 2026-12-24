@@ -1,10 +1,12 @@
 """Genie as a LangGraph loop: the model picks tools, code checks consent and runs them."""
 
+import logging
 from dataclasses import dataclass
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
+    AIMessage,
     AnyMessage,
     HumanMessage,
     SystemMessage,
@@ -20,6 +22,7 @@ from mcp import ClientSession
 from app.agent.consent import agreed_preview
 from app.agent.events import result_events, summarize
 
+log = logging.getLogger(__name__)
 MAX_MESSAGES = 60
 TURNS_WITH_FULL_RESULTS = 3
 
@@ -35,6 +38,16 @@ class TurnContext:
 
 def shorten(messages: list[AnyMessage]) -> list[AnyMessage]:
     """Keep recent messages, and drop large tool results from older turns to save tokens."""
+    # A turn stopped during a tool call leaves the call without a result, which models reject.
+    answered = {message.tool_call_id for message in messages if isinstance(message, ToolMessage)}
+    messages = [
+        message
+        for message in messages
+        if not (
+            isinstance(message, AIMessage)
+            and any(call["id"] not in answered for call in message.tool_calls)
+        )
+    ]
     messages = messages[-MAX_MESSAGES:]
     turns = [i for i, message in enumerate(messages) if isinstance(message, HumanMessage)]
     messages, turns = messages[turns[0] :], [i - turns[0] for i in turns]
@@ -81,9 +94,14 @@ def build_graph(model: BaseChatModel, checkpointer):
             if refusal:
                 ok, text, data = False, refusal, {}
             else:
-                result = await runtime.context.mcp.call_tool(name, args)
-                ok, data = not result.isError, result.structuredContent or {}
-                text = "\n".join(part.text for part in result.content if part.type == "text")
+                try:
+                    result = await runtime.context.mcp.call_tool(name, args)
+                    ok, data = not result.isError, result.structuredContent or {}
+                    text = "\n".join(part.text for part in result.content if part.type == "text")
+                except Exception:
+                    log.exception("Tool call failed")
+                    ok, data = False, {}
+                    text = "TOOL_FAILED: The tool did not answer. Check view_cart before retrying."
             summary = summarize(name, ok, text, data)
             if refusal:
                 summary = "An order needs your plain yes right after its summary."

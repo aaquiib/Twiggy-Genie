@@ -3,6 +3,7 @@
 from typing import Any
 
 Event = tuple[str, dict[str, Any]]
+PING: Event = ("ping", {})
 EMPTY_CART = {
     "restaurant_id": None,
     "restaurant_name": None,
