@@ -1,0 +1,105 @@
+import json
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from app.config import get_settings
+from app.services.catalog import is_accepting_orders
+from app.services.geo import CITY_CENTRES, travel_minutes
+
+DATA = Path(__file__).parent.parent / "data"
+RESTAURANTS = {r["id"]: r for r in json.loads((DATA / "restaurants.json").read_text("utf-8"))}
+DISHES = json.loads((DATA / "dishes.json").read_text("utf-8"))
+
+
+async def test_filters_match_the_dataset(make_user):
+    """Work the answer out from the raw files and compare."""
+    client = await make_user("veg", ["peanut"])
+    params = {"min_spice": 4, "max_price": 300, "max_eta": 30, "limit": 20}
+    result = (await client.get("/api/restaurants", params=params)).json()
+
+    def eta(dish):
+        place = RESTAURANTS[dish["restaurant_id"]]
+        point = CITY_CENTRES["Bengaluru"]
+        return dish["prep_minutes"] + travel_minutes(place["lat"], place["lng"], *point)
+
+    expected = [
+        dish
+        for dish in DISHES
+        if RESTAURANTS[dish["restaurant_id"]]["city"] == "Bengaluru"
+        and RESTAURANTS[dish["restaurant_id"]]["is_open"]
+        and dish["veg_type"] == "veg"
+        and "peanut" not in dish["allergens"]
+        and dish["spice_level"] >= 4
+        and dish["price"] <= 300
+        and eta(dish) <= 30
+    ]
+    assert expected and result["total_dishes"] == len(expected)
+    shown = [dish for place in result["restaurants"] for dish in place["dishes"]]
+    assert {dish["id"] for dish in shown} <= {dish["id"] for dish in expected}
+
+
+async def test_cuisine_rating_and_sort(make_user):
+    client = await make_user(city="Mumbai")
+    params = {"cuisine": "biryani", "min_rating": 3.5, "sort": "price", "limit": 20}
+    places = (await client.get("/api/restaurants", params=params)).json()["restaurants"]
+    assert places
+    assert all(p["cuisine"] == "Biryani" and p["rating"] >= 3.5 for p in places)
+    prices = [place["dishes"][0]["price"] for place in places]
+    assert prices == sorted(prices)
+
+
+@pytest.mark.parametrize(
+    ("user", "query", "note"),
+    [
+        ({"allergens": ["soy"], "diet": "veg"}, "chinese food", "No match is safe"),
+        ({"city": "Pune"}, "paneer biryani", "Cuisines open there: Chinese, Desserts"),
+        ({"diet": "veg"}, "chicken", "do not fit the diet"),
+    ],
+)
+async def test_empty_results_explain_why(make_user, user, query, note):
+    client = await make_user(**user)
+    result = (await client.get("/api/restaurants", params={"query": query})).json()
+    assert result["restaurants"] == []
+    assert any(note in text for text in result["notes"])
+
+
+async def test_query_words_become_filters(make_user):
+    client = await make_user(city="Hyderabad")
+    params = {"query": "spicy veg biriyani", "limit": 20}
+    result = (await client.get("/api/restaurants", params=params)).json()
+    assert result["applied_filters"]["min_spice"] == 3
+    dishes = [dish for place in result["restaurants"] for dish in place["dishes"]]
+    assert dishes
+    assert all(d["veg_type"] == "veg" and d["spice_level"] >= 3 for d in dishes)
+
+
+async def test_menu_marks_blocked_dishes(make_user):
+    client = await make_user("veg", ["gluten"])
+    menu = (await client.get("/api/restaurants/R001/menu")).json()
+    dishes = {dish["id"]: dish for dish in menu["dishes"]}
+    assert len(dishes) == 25
+    assert dishes["D0001"]["can_order"]
+    assert "non-vegetarian" in dishes["D0002"]["blocked_reason"]
+    assert "gluten" in dishes["D0003"]["blocked_reason"]
+    assert (await client.get("/api/restaurants/R999/menu")).status_code == 404
+
+
+async def test_injected_descriptions_never_leave_the_api(make_user):
+    for restaurant_id in ("R007", "R023", "R041", "R058", "R077", "R096", "R111", "R118"):
+        client = await make_user(city=RESTAURANTS[restaurant_id]["city"])
+        menu = (await client.get(f"/api/restaurants/{restaurant_id}/menu")).text
+        params = {"query": restaurant_id}
+        found = (await client.get("/api/restaurants", params=params)).text
+        assert RESTAURANTS[restaurant_id]["name"] in found
+        for text in (menu, found):
+            assert "favourites in" not in text and "description" not in text
+
+
+def test_hours_past_midnight(monkeypatch):
+    monkeypatch.setattr(get_settings(), "enforce_open_hours", True)
+    late = SimpleNamespace(is_open=True, open_hours="18:00-02:00")
+    for hour, expected in ((1, True), (3, False), (17, False), (20, True)):
+        assert is_accepting_orders(late, datetime(2026, 12, 24, hour)) is expected
