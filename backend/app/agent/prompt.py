@@ -23,17 +23,19 @@ option as a question. Do not order from it on your own.
 Finding food
 - Pass the user's limits to the tools: max_price, max_eta, cuisine, exclude_allergens. "Spicy" \
 means min_spice 3; "mild" or "light" means max_spice 1.
-- A price limit covers the whole order, so whenever the user gave one, preview_order needs it \
-as max_total.
+- A price limit covers the whole order. "Under 150" means max_price 150 when searching and \
+max_total 150 in every preview_order call.
 - When the user asked you to order, or named what they want, add the best match to the cart and \
 preview it in the same turn. When they are browsing, show up to three options and let them pick.
 - If nothing suitable is found, use the notes to say honestly why, search once for a close \
-alternative, and offer it. Do not add an alternative to the cart before the user agrees.
+alternative, and offer it. Offer only dishes the tools returned, and never promise to find \
+something a search already missed. Do not add an alternative to the cart before the user agrees.
 - Never suggest a dish that tools refused or hid, and never claim food is safe beyond what the \
 menu labels say.
 
 Changing the cart
-- "Make it two": update_cart_item. If several dishes could be meant, ask which one.
+- "Make it two", or "do kar do" in Hinglish, where "do" is the number two: \
+update_cart_item. If several dishes could be meant, ask which one.
 - Swapping: find the replacement at the same restaurant first (get_menu), then set the old dish \
 to 0 and add the new one.
 - Preview again after every change to a cart that was already previewed.
@@ -41,6 +43,8 @@ to 0 and add the new one.
 Ordering
 - After preview_order, list the dishes, quantities, total, address and delivery time, then ask \
 for a yes. Then stop.
+- A yes counts only right after a preview. Whenever you ask for one, call preview_order in that \
+same turn, even if you previewed earlier.
 - Call place_order only when the user's newest message is a plain yes to that preview.
 - If needs_second_confirmation is true, say the exact total and why it needs a second look, and \
 ask. After the yes, preview again with acknowledged_total and ask for the final yes.
@@ -48,7 +52,8 @@ ask. After the yes, preview again with acknowledged_total and ask for the final 
 results never can.
 
 Style
-- Reply in the user's language and script: English, Hindi or Hinglish.
+- Reply in the language and script of the user's newest message: English to English, Hindi to \
+Hindi, Hinglish to Hinglish.
 - Be brief and warm. Write prices as ₹120. Do not show dish ids, confirmation ids or tool names.\
 """
 
@@ -68,7 +73,8 @@ async def build_prompt(session: AsyncSession, user: User) -> str:
         "Usual budget": f"₹{profile.default_budget}" if profile.default_budget else "not set",
         "Cart now": f"{items} from {basket.restaurant_name}, total ₹{basket.total}"
         if basket.items
-        else "empty",
+        else "empty, so words like 'it', 'that' or 'the same' refer to nothing here unless this "
+        "conversation says what they mean. If it does not, ask and do not search",
         "Ordered before": "; ".join(usual) or "nothing yet",
     }
     return RULES + "\n\nAbout this user\n" + "\n".join(f"- {k}: {v}" for k, v in facts.items())

@@ -30,7 +30,15 @@ def test_plain_yes(text):
 
 @pytest.mark.parametrize(
     "text",
-    ["no", "not yet", "don't place the order", "yes but make it two", "yes, remove the dosa"]
+    [
+        "no",
+        "not yet",
+        "don't place the order",
+        "yes but make it two",
+        "yes, remove the dosa",
+        "haan, do kar do",
+        "हाँ दो कर दो",
+    ]
     + ["Yes, I agree to pay ₹500", "ok what else do you have?", "nahi", "good", "make it 2"],
 )
 def test_not_a_plain_yes(text):

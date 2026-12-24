@@ -54,7 +54,7 @@ def check_consent(call: ToolCall, messages: list[AnyMessage]) -> tuple[dict[str,
         preview = agreed_preview(messages)
         if preview is None:
             return args, (
-                "NOT_CONFIRMED: The user's newest message is not a plain yes to a preview. "
+                "NOT_CONFIRMED: An order needs a plain yes right after its summary. "
                 "Preview the current cart, ask for a yes and stop."
             )
         return {"confirmation_id": preview["confirmation_id"]}, None
@@ -85,6 +85,8 @@ def build_graph(model: BaseChatModel, checkpointer):
                 ok, data = not result.isError, result.structuredContent or {}
                 text = "\n".join(part.text for part in result.content if part.type == "text")
             summary = summarize(name, ok, text, data)
+            if refusal:
+                summary = "An order needs your plain yes right after its summary."
             emit(("tool_end", {"id": call["id"], "name": name, "ok": ok, "summary": summary}))
             if ok:
                 for event in result_events(name, data):

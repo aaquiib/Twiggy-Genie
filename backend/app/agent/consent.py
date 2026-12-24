@@ -22,6 +22,8 @@ def is_yes(text: str, total: int) -> bool:
     ]
     if any(amount != total for amount in amounts):
         return False
+    if re.search(r"\bdo\s+kar|दो\s+कर", text, re.I):  # "haan, do kar do": yes, make it two
+        return False
     text = re.sub(r"(?:₹|\brs\.?)\s*[\d,]*\d|(?<=pay )[\d,]*\d", " ", text.lower())
     words = [word for word in re.split(r"[\s,.!?;:'\"।-]+", text) if word]
     return any(word in YES for word in words) and all(word in YES | FILLER for word in words)
