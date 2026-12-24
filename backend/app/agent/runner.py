@@ -134,7 +134,7 @@ async def open_agent() -> AsyncIterator[Agent | None]:
         return
     options = {"base_url": settings.llm_base_url} if settings.llm_base_url else {}
     model = init_chat_model(
-        settings.llm_model, api_key=settings.llm_api_key, temperature=0, **options
+        settings.llm_model, api_key=settings.llm_api_key, temperature=0, max_retries=5, **options
     )
     async with open_memory() as memory:
         yield Agent(build_graph(model, memory))
