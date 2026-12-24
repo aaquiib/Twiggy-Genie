@@ -90,7 +90,7 @@ class Agent:
                     config,
                     context=context,
                     stream_mode=["messages", "custom", "updates"],
-                    durability="exit",  # save once per turn, so a stopped turn leaves no trace
+                    durability="exit",  # save once per turn, not after every step
                 ):
                     if mode == "custom":
                         events.put_nowait(chunk)
