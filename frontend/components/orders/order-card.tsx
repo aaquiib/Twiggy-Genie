@@ -1,34 +1,13 @@
 "use client";
 
-import { useState } from "react";
 import { Icon } from "@/components/icon";
-import { api } from "@/lib/api";
 import { clock, ORDER_HEADLINES, ORDER_STEPS, plural, rupees, itemCount } from "@/lib/format";
 import type { Order } from "@/lib/types";
-import { useOrderStream } from "@/lib/use-order-stream";
-
-interface Props {
-  order: Order;
-  onChange: (order: Order) => void;
-}
+import { useLiveOrder, type LiveOrderProps } from "./use-live-order";
 
 /** One order with its five delivery steps, kept up to date by the order stream. */
-export function OrderCard({ order, onChange }: Props) {
-  const reconnecting = useOrderStream(order, onChange);
-  const [cancelling, setCancelling] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function cancel() {
-    setCancelling(true);
-    setError(null);
-    try {
-      onChange(await api.cancelOrder(order.order_id));
-    } catch (problem) {
-      setError((problem as Error).message);
-    } finally {
-      setCancelling(false);
-    }
-  }
+export function OrderCard({ order, onChange }: LiveOrderProps) {
+  const { reconnecting, cancelling, error, cancel } = useLiveOrder({ order, onChange });
 
   return (
     <section aria-label={`Order from ${order.restaurant_name}`} className="rounded-xl bg-ink p-4 text-white">
