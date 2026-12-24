@@ -67,7 +67,7 @@ def cart_out(cart: Cart, profile: Profile) -> CartOut:
             quantity=item.quantity,
             line_total=item.dish.price * item.quantity,
         )
-        for item in cart.items
+        for item in sorted(cart.items, key=lambda item: item.dish_id)
     ]
     restaurant = cart.items[0].dish.restaurant if cart.items else None
     eta = None

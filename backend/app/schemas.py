@@ -191,7 +191,8 @@ class PreviewOut(BaseModel):
     cart: CartOut
     delivery_address: str
     needs_second_confirmation: bool
-    warnings: list[str]
+    warnings: list[str] = Field(description="Show these to the user")
+    next_step: str = Field(description="What the assistant should do now")
 
 
 class PlaceIn(BaseModel):

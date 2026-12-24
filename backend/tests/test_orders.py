@@ -206,3 +206,11 @@ async def test_usual_dishes_come_from_past_orders(make_user):
         user = await user_from_token(session, token)
         [usual] = await usual_dishes(session, user)
     assert usual == "Mysore Masala Dosa (D0001) from Chaat Hub 1, ordered 2x"
+
+
+async def test_moving_city_empties_the_cart(make_user):
+    client = await make_user()
+    await add(client)
+    profile = (await client.get("/api/profile")).json() | {"city": "Pune", "lat": None, "lng": None}
+    assert (await client.put("/api/profile", json=profile)).status_code == 200
+    assert (await client.get("/api/cart")).json()["items"] == []

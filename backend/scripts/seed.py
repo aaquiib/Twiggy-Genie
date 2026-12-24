@@ -1,8 +1,9 @@
-"""Load the dataset. Safe to run again: existing rows are updated."""
+"""Load the dataset and create the chat-memory tables. Safe to run again."""
 
 import json
 from pathlib import Path
 
+from langgraph.checkpoint.postgres import PostgresSaver
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -21,7 +22,10 @@ def upsert(session: Session, model, rows: list[dict]) -> None:
 
 
 def main() -> None:
-    engine = create_engine(get_settings().database_url)
+    url = get_settings().database_url
+    with PostgresSaver.from_conn_string(url.replace("+psycopg", "")) as chat_memory:
+        chat_memory.setup()
+    engine = create_engine(url)
     with Session(engine) as session, session.begin():
         for model, file in ((Restaurant, "restaurants.json"), (Dish, "dishes.json")):
             upsert(session, model, json.loads((DATA / file).read_text(encoding="utf-8")))

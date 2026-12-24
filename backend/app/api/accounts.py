@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.deps import CurrentUser, RateLimit, Session
 from app.schemas import EvalTokenIn, LoginIn, ProfileIn, ProfileOut, SignupIn, TokenOut
-from app.services import accounts
+from app.services import accounts, cart
 
 router = APIRouter(prefix="/api")
 
@@ -30,6 +30,9 @@ async def get_profile(user: CurrentUser) -> ProfileOut:
 
 @router.put("/profile", tags=["profile"])
 async def update_profile(data: ProfileIn, user: CurrentUser, session: Session) -> ProfileOut:
+    moved = data.city != user.profile.city
     accounts.apply_profile(user.profile, data)
     await session.commit()
+    if moved:  # restaurants deliver only within their own city
+        await cart.clear(session, user)
     return ProfileOut.model_validate(user.profile)

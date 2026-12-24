@@ -50,7 +50,7 @@ def _high_total_reason(total: int, profile: Profile) -> str | None:
     if total > limit:
         return f"The total of ₹{total} is above ₹{limit}."
     if profile.default_budget and total > profile.default_budget:
-        return f"The total of ₹{total} is above the user's budget of ₹{profile.default_budget}."
+        return f"The total of ₹{total} is above your budget of ₹{profile.default_budget}."
     return None
 
 
@@ -83,12 +83,12 @@ async def preview(
             )
         )
 
-    warnings = []
+    warnings, next_step = [], "Show this to the user. Call place_order after they say yes."
     if reason and not acknowledged:
-        warnings.append(
-            f"{reason} Ask the user to agree to this amount. After they say yes, call "
-            f"preview_order again with acknowledged_total={cart.total}. "
-            "place_order will refuse until then."
+        warnings.append(reason)
+        next_step = (
+            "Ask the user to agree to this exact amount. After they say yes, call preview_order "
+            f"again with acknowledged_total={cart.total}. place_order will refuse until then."
         )
     unknown = unverifiable(user.profile.allergens)
     if unknown:
@@ -116,6 +116,7 @@ async def preview(
         delivery_address=user.profile.address,
         needs_second_confirmation=bool(reason and not acknowledged),
         warnings=warnings,
+        next_step=next_step,
     )
 
 
