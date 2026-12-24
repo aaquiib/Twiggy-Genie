@@ -15,9 +15,86 @@
   --color-leaf-soft: #e0f0e4;
   --color-chilli: #ad2a1c; /* refusals and errors */
   --color-chilli-soft: #fbe6e1;
+  --color-cream: #fff8e4; /* walls behind forms and pages */
+  --color-wood: #8a4c02;
+  --color-stall: #b3261a; /* the red counter of the food stall */
 
   --font-sans: var(--font-mukta), system-ui, sans-serif;
   --font-display: var(--font-anek), var(--font-mukta), system-ui, sans-serif;
+
+  /* The drawings in components/art. Each one rests in its normal place, so
+     switching motion off leaves a complete picture. */
+  --animate-float: art-float 3.6s ease-in-out infinite;
+  --animate-blink: art-blink 5s linear infinite;
+  --animate-sway: art-sway 3s ease-in-out infinite;
+  --animate-breathe: art-breathe 4s ease-in-out infinite;
+  --animate-steam: art-steam 3s ease-in-out infinite;
+  --animate-dot: art-dot 1.1s infinite;
+  --animate-pop: art-pop 0.4s ease-out;
+  --animate-serve: art-serve 0.5s ease-out;
+  --animate-rain: art-rain 0.55s linear infinite;
+  --animate-wheel: art-wheel 0.7s linear infinite;
+
+  @keyframes art-float {
+    50% {
+      transform: translateY(-8px);
+    }
+  }
+  @keyframes art-blink {
+    0%,
+    94%,
+    100% {
+      transform: scaleY(1);
+    }
+    97% {
+      transform: scaleY(0.1);
+    }
+  }
+  @keyframes art-sway {
+    50% {
+      transform: rotate(7deg);
+    }
+  }
+  @keyframes art-breathe {
+    50% {
+      transform: translateY(3px);
+    }
+  }
+  @keyframes art-steam {
+    50% {
+      transform: translateY(-8px);
+    }
+  }
+  @keyframes art-dot {
+    0%,
+    60%,
+    100% {
+      transform: translateY(0);
+    }
+    30% {
+      transform: translateY(-7px);
+    }
+  }
+  @keyframes art-pop {
+    from {
+      transform: scale(0.7);
+    }
+  }
+  @keyframes art-serve {
+    from {
+      transform: translateY(-60px) scale(0.5);
+    }
+  }
+  @keyframes art-rain {
+    to {
+      transform: translate(-20px, 80px);
+    }
+  }
+  @keyframes art-wheel {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 }
 
 @layer base {
