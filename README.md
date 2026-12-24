@@ -78,6 +78,9 @@ Prepare the test database once, by running the `alembic` and `seed` commands abo
 ```bash
 cd backend
 uv run pytest -n 8
+
+cd ../frontend
+npm run lint && npm run typecheck && npm test
 ```
 
 ## Evals
@@ -98,12 +101,15 @@ This runs all 40 sample intents end to end through the live chat, plus 10 multi-
 | M1 Auth and profile | Done |
 | M2 Commerce API | Done |
 | M3 MCP server | Done, checked with MCP Inspector |
-| M4 Genie agent | Built, not yet run with a real model |
+| M4 Genie agent | Working with a real model; full evals pending |
 | M5 Guardrails in code | Done |
 | M6 Evals | Script ready, results pending |
-| G1 Streaming with tool trace | API done, web app in progress |
+| G1 Streaming with tool trace | Done |
 | G2 Usual orders | Built, not yet run with a real model |
-| G3 Live order tracking | API done, web app in progress |
+| G3 Live order tracking | Done |
+| Bonus: voice in and out | Built, not yet tried with a real microphone |
+| Bonus: Hinglish | Built, evals pending |
+| Bonus: suggestions by time of day | Done |
 
 ## AI usage log
 
