@@ -19,8 +19,9 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     llm_api_key: str | None = None
     llm_base_url: str | None = None  # for OpenAI-compatible services such as OpenRouter
+    llm_reasoning: str | None = None  # OpenAI reasoning effort, e.g. "low"
     mcp_url: str = f"http://127.0.0.1:{os.getenv('PORT', '8000')}/mcp"
-    chat_messages_per_day: int = 2000  # across all users, to cap spending
+    chat_messages_per_day: int = 500  # across all users, to cap spending
     chat_messages_per_minute: int = 30  # per client address
 
     # Order safety

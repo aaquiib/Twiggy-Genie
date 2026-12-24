@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 from langchain.chat_models import init_chat_model
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_mcp_adapters.tools import load_mcp_tools
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -20,7 +21,7 @@ from psycopg_pool import AsyncConnectionPool
 from app.agent.events import Event
 from app.agent.graph import TurnContext, build_graph
 from app.agent.prompt import build_prompt
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.db import SessionLocal
 from app.errors import ServiceError
 from app.models import User
@@ -72,7 +73,7 @@ class Agent:
             self.busy.discard(thread_id)
 
     async def _turn(self, user: User, token: str, text: str, config: dict, events) -> None:
-        usage = {"llm_calls": 0, "input_tokens": 0, "output_tokens": 0}
+        usage = {"llm_calls": 0, "input_tokens": 0, "cached_tokens": 0, "output_tokens": 0}
         try:
             async with SessionLocal() as session:
                 prompt = await build_prompt(session, user)
@@ -94,6 +95,8 @@ class Agent:
                         spent = chunk["think"]["messages"][-1].usage_metadata or {}
                         usage["llm_calls"] += 1
                         usage["input_tokens"] += spent.get("input_tokens", 0)
+                        cached = spent.get("input_token_details", {}).get("cache_read") or 0
+                        usage["cached_tokens"] += cached
                         usage["output_tokens"] += spent.get("output_tokens", 0)
         except Exception:
             log.exception("Chat turn failed")
@@ -112,12 +115,12 @@ class Agent:
 
 
 @asynccontextmanager
-async def connect_mcp(token: str) -> AsyncIterator[ClientSession]:
+async def connect_mcp(token: str, url: str | None = None) -> AsyncIterator[ClientSession]:
     """Connect to our own MCP server over HTTP, exactly as an outside client would."""
     headers = {"Authorization": f"Bearer {token}"}
     async with (
         httpx.AsyncClient(headers=headers, timeout=30) as http,
-        streamable_http_client(get_settings().mcp_url, http_client=http) as (read, write, _),
+        streamable_http_client(url or get_settings().mcp_url, http_client=http) as (read, write, _),
         ClientSession(read, write) as session,
     ):
         await session.initialize()
@@ -132,12 +135,26 @@ async def open_agent() -> AsyncIterator[Agent | None]:
         log.warning("LLM_MODEL is not set, so chat is turned off")
         yield None
         return
-    options = {"base_url": settings.llm_base_url} if settings.llm_base_url else {}
-    model = init_chat_model(
-        settings.llm_model, api_key=settings.llm_api_key, temperature=0, max_retries=5, **options
-    )
     async with open_memory() as memory:
-        yield Agent(build_graph(model, memory))
+        yield Agent(build_graph(create_model(settings), memory))
+
+
+def create_model(settings: Settings) -> BaseChatModel:
+    options = {"api_key": settings.llm_api_key, "max_retries": 5}
+    if settings.llm_base_url:
+        options["base_url"] = settings.llm_base_url
+    if settings.llm_reasoning:
+        # OpenAI's reasoning models call tools only through the Responses API and take no
+        # temperature. Nothing is stored at OpenAI, so the encrypted reasoning travels with us.
+        options |= {
+            "use_responses_api": True,
+            "store": False,
+            "include": ["reasoning.encrypted_content"],
+            "reasoning": {"effort": settings.llm_reasoning},
+        }
+    else:
+        options["temperature"] = 0
+    return init_chat_model(settings.llm_model, **options)
 
 
 @asynccontextmanager
