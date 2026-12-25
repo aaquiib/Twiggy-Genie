@@ -172,7 +172,7 @@ How to read these numbers:
 
 | Part | Host | Settings |
 |---|---|---|
-| API, MCP server and Genie | Render | [`render.yaml`](render.yaml). It asks for `DATABASE_URL`, `LLM_API_KEY`, `CORS_ORIGINS` and the optional `RUMIK_API_KEY` |
+| API, MCP server and Genie | Render | [`render.yaml`](render.yaml). It asks for `DATABASE_URL`, `LLM_API_KEY`, `CORS_ORIGINS` and the optional `RUMIK_API_KEY` and `GROQ_API_KEY` |
 | Web app | Vercel | Root directory `frontend`, and `NEXT_PUBLIC_API_URL` set to the Render address |
 
 Before the first deploy, and after any change to the tables or the dataset, run `uv run sh scripts/release.sh` in `backend` with `DATABASE_URL` set to the live database. New versions go live only after the tests pass on GitHub.
@@ -192,7 +192,7 @@ The server is on Render's free plan. After 15 quiet minutes it sleeps, so an upt
 | G1 Streaming with tool trace | Done |
 | G2 Usual orders | Done |
 | G3 Live order tracking | Done |
-| Bonus: voice ordering, hands-free | Done. Press the microphone once and talk; Genie answers aloud and listens again. Untick "Read replies aloud" for silent replies. Speech is recognised by the browser (Chrome, Edge or Safari) and spoken by [Rumik](https://rumik.ai), or by the browser if Rumik is unavailable |
+| Bonus: voice ordering | Done. Press the phone button, choose English, Hindi or Hinglish, and talk. You can interrupt Genie, and the conversation shows in the chat. Whisper on Groq listens, with OpenAI as the backup, and [Rumik](https://rumik.ai) speaks. The microphone button only types what you say into the text box |
 | Bonus: Hinglish | Done |
 | Bonus: suggestions by time of day | Done |
 

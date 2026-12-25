@@ -11,8 +11,9 @@ flowchart LR
     Services --> DB[(Postgres)]
     Genie -- chat memory --> DB
     Genie --> LLM[LLM provider]
-    Web -- a finished reply --> Voice[Voice route]
-    Voice -- text in, sound out --> Rumik[Rumik text to speech]
+    Web -- "calls: speech in, voice out" --> Voice[Voice routes]
+    Voice --> Whisper[Whisper on Groq]
+    Voice --> Rumik[Rumik text to speech]
 ```
 
 REST, MCP and Genie run in one FastAPI process. REST and MCP are thin wrappers around `app/services`, so a rule cannot exist in one and be missing from the other. Genie has no private shortcut: it calls `/mcp` over HTTP like any outside client.
@@ -45,9 +46,19 @@ erDiagram
 
 **Genie's own check.** In Genie, code reads the user's newest message. Only a plain yes to the preview shown just before it unlocks `place_order`. "Yes, but make it two" does not count.
 
-## Voice
+## Calls with Genie
 
-Voice is a layer around the chat, not a second way to order. The browser turns speech into text, which goes through the same chat, rules and "yes" check as typing. The finished reply goes to `POST /api/voice`, which streams Rumik's speech back while it is being made. The route keeps the Rumik key on the server and limits use per user and per day. If it fails before the first sound, the browser's own voice reads the reply.
+A call is a layer around the chat, not a second way to order. What the user says becomes a normal chat message, so the same rules and the same "yes" check apply, and the conversation stays in the chat.
+
+1. **Listen.** The microphone stays open for the whole call. The browser finds where each sentence starts and ends, and sends it to `POST /api/voice/hear`. Whisper on Groq turns it into text; OpenAI is the backup.
+2. **Think.** The text goes to `/api/chat` with the call's language, which makes Genie answer in that language and in short spoken sentences.
+3. **Speak.** Each sentence goes to `POST /api/voice` as soon as it is written, and Rumik's speech is streamed back while it is being made.
+
+**Interrupting.** Any sound while Genie talks pauses the voice at once, because it may be Genie's own echo. If the sound stops with the voice, it was an echo and Genie goes on from the same syllable. If it continues, it is the user: once their words arrive, the old reply is dropped and Genie answers the new message.
+
+**Noise must not become an order.** Speech models invent words from silence, and an invented "yes" would be dangerous. So a sound needs 120 ms without Genie's voice to count, Whisper's own doubts are respected, and a "yes" is still valid only right after a preview.
+
+Both routes keep our keys on the server and limit use per user and per day.
 
 ## Trade-offs
 
@@ -60,7 +71,7 @@ Voice is a layer around the chat, not a second way to order. The browser turns s
 | Search filters one city's 500 dishes in Python | Lets the result explain why nothing matched | Would move into SQL for a large catalogue |
 | Only `is_open` blocks orders; opening hours are shown | The dataset names `is_open` as the rule. `ENFORCE_OPEN_HOURS=true` turns hours on | The two can disagree |
 | Rate limits and the daily voice limit are kept in memory | Simple with one server process | They reset on a restart, and need a shared store with more than one process |
-| The browser listens, Rumik speaks | Rumik has no separate speech-to-text; the browser's is free and shows words as they are spoken | No microphone in Firefox, and the user picks English or Hindi |
+| The server gets whole sentences, not a live stream of sound | Needs no open connection per call, and works with any speech-to-text service | Text appears after the user pauses, not word by word |
 
 ## Known limits
 
