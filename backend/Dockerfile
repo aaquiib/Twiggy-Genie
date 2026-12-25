@@ -8,5 +8,5 @@ RUN uv sync --locked --no-dev
 COPY . .
 RUN python -m compileall -q app
 ENV PATH="/app/.venv/bin:$PATH" HOST=0.0.0.0 FORWARDED_ALLOW_IPS=* PYTHONUNBUFFERED=1
-# Prepare the database first, once per release: sh scripts/release.sh
+# Prepare the database first: sh scripts/release.sh
 CMD ["python", "run.py"]

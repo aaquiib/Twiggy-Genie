@@ -6,9 +6,8 @@ services:
     runtime: docker
     rootDir: backend
     region: singapore # next to the database
-    plan: 0.5c-512mb # the free plan sleeps after 15 quiet minutes
+    plan: free # sleeps after 15 quiet minutes, then takes about a minute to wake
     autoDeployTrigger: checksPass
-    preDeployCommand: sh scripts/release.sh
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL

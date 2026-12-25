@@ -122,7 +122,9 @@ How to read these numbers:
 | API, MCP server and Genie | Render | [`render.yaml`](render.yaml). It asks for `DATABASE_URL`, `LLM_API_KEY` and `CORS_ORIGINS` |
 | Web app | Vercel | Root directory `frontend`, and `NEXT_PUBLIC_API_URL` set to the Render address |
 
-Each release first runs `backend/scripts/release.sh`, which updates the tables and loads the dataset. New versions go live only after the tests pass on GitHub.
+Before the first deploy, and after any change to the tables or the dataset, run `uv run sh scripts/release.sh` in `backend` with `DATABASE_URL` set to the live database. New versions go live only after the tests pass on GitHub.
+
+The server is on Render's free plan. After 15 quiet minutes it sleeps, and the next request can take a minute or more.
 
 ## Feature status
 
