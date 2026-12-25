@@ -21,6 +21,8 @@ VOICE = {"speaker": "siya", "description": "a warm, cheerful female 20s hindi vo
 MAX_CHARACTERS = 600  # about 40 seconds of speech
 FIRST_SOUND_SECONDS = 6  # then the browser's own voice takes over
 SILENCE_SECONDS = 10
+# Shared, so that a conversation does not open a new connection for every sentence.
+http = httpx.AsyncClient(limits=httpx.Limits(keepalive_expiry=60))
 
 
 def spoken(text: str) -> str:
@@ -39,21 +41,20 @@ def spoken(text: str) -> str:
 
 
 class Allowance:
-    """How much may be spoken per day. Kept in memory: we run one server process."""
+    """How much may be used per day. Kept in memory: we run one server process."""
 
     def __init__(self):
         self.day, self.used = "", Counter()
 
-    def take(self, user: User, characters: int) -> None:
-        today, settings = time.strftime("%Y-%m-%d"), get_settings()
+    def take(
+        self, user: User, amount: float, per_user: int, per_day: int, refusal: ServiceError
+    ) -> None:
+        today = time.strftime("%Y-%m-%d")
         if today != self.day:
             self.day, self.used = today, Counter()
-        if (
-            self.used[user.id] + characters > settings.voice_characters_per_user
-            or self.used.total() + characters > settings.voice_characters_per_day
-        ):
-            raise ServiceError("VOICE_LIMIT", "Genie's voice is resting for today.", status=429)
-        self.used[user.id] += characters
+        if self.used[user.id] + amount > per_user or self.used.total() + amount > per_day:
+            raise refusal
+        self.used[user.id] += amount
 
 
 allowance = Allowance()
@@ -63,8 +64,7 @@ async def _open_session(text: str) -> str:
     """Get a one-time address to stream from. Our key is never sent to the browser."""
     headers = {"Authorization": f"Bearer {get_settings().rumik_api_key}"}
     body = {"model": "mulberry", "text": text, "audio_format": "pcm"}
-    async with httpx.AsyncClient(timeout=FIRST_SOUND_SECONDS) as http:
-        response = await http.post(SESSION_URL, headers=headers, json=body)
+    response = await http.post(SESSION_URL, headers=headers, json=body, timeout=FIRST_SOUND_SECONDS)
     response.raise_for_status()
     session = response.json()
     return f"{session['ws_url']}?token={session['token']}"
@@ -89,12 +89,19 @@ async def speak(user: User, text: str) -> AsyncIterator[bytes]:
 
     Waits for the first sound, so any failure before it is a normal HTTP error.
     """
-    if not get_settings().rumik_api_key:
+    settings = get_settings()
+    if not settings.rumik_api_key:
         raise ServiceError("VOICE_OFF", "Genie's voice is not set up on this server.", status=503)
     text = spoken(text)
     if not any(char.isalnum() for char in text):
         raise ServiceError("NOTHING_TO_SAY", "There is nothing to read aloud.", status=422)
-    allowance.take(user, len(text) + len(VOICE["description"]))
+    allowance.take(
+        user,
+        len(text) + len(VOICE["description"]),
+        settings.voice_characters_per_user,
+        settings.voice_characters_per_day,
+        ServiceError("VOICE_LIMIT", "Genie's voice is resting for today.", status=429),
+    )
 
     sound = _stream(text)
     try:

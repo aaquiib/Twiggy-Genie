@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     voice_characters_per_day: int = 20_000  # across all users, about ₹10
     voice_characters_per_user: int = 6_000
 
+    # Listening on calls: Whisper on Groq, or OpenAI (about ₹0.30 a minute) if Groq is busy.
+    groq_api_key: str | None = None
+    hearing_seconds_per_day: int = 1_200  # across all users
+    hearing_seconds_per_user: int = 300
+
     # Order safety
     confirmation_ttl_minutes: int = 10
     reconfirm_above: int = 2000
@@ -46,6 +51,12 @@ class Settings(BaseSettings):
     preparing_after: int = 120
     out_for_delivery_after: int = 210
     delivered_after: int = 330
+
+    @property
+    def openai_api_key(self) -> str | None:
+        """The model's key, if it is an OpenAI key."""
+        uses_openai = (self.llm_model or "").startswith("openai:") and not self.llm_base_url
+        return self.llm_api_key if uses_openai else None
 
     @field_validator("cors_origins", mode="before")
     @classmethod

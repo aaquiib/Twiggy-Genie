@@ -2,16 +2,29 @@
 
 import json
 import re
+import unicodedata
 
 from langchain_core.messages import AnyMessage, HumanMessage, ToolMessage
 
+
+def _words(text: str) -> list[str]:
+    """Lower-case words. NFC gives each Hindi letter one form, however it was typed or heard."""
+    text = unicodedata.normalize("NFC", text.lower())
+    return [word for word in re.split(r"[\s,.!?;:'\"।-]+", text) if word]
+
+
 YES = set(
-    "yes yeah yep yup y ok okay sure confirm confirmed agree proceed ahead place order done "
-    "haan haanji han haa ha ji bilkul theek thik sahi kardo हाँ हां जी ठीक".split()
+    _words(
+        "yes yeah yep yup y ok okay sure confirm confirmed agree proceed ahead place order done "
+        "haan haanji han haa ha ji bilkul theek thik sahi kardo हाँ हां हा जी ठीक सही बिल्कुल बिलकुल "
+        "यस ओके ऑर्डर आर्डर ओडर ओरडर कन्फर्म कंफर्म"
+    )
 )
 FILLER = set(
-    "the it this that my please pls go do to i pay and now for me total of good looks sounds "
-    "great perfect thanks hai kar karo dijiye de lo है कर दो करो".split()
+    _words(
+        "the it this that my please pls go do to i pay and now for me total of good looks sounds "
+        "great perfect thanks hai kar karo dijiye de lo है कर दो करो दीजिए दीजिये प्लीज प्लीज़ प्लेस"
+    )
 )
 
 
@@ -22,10 +35,11 @@ def is_yes(text: str, total: int) -> bool:
     ]
     if any(amount != total for amount in amounts):
         return False
-    if re.search(r"\bdo\s+kar|दो\s+कर", text, re.I):  # "haan, do kar do": yes, make it two
+    # "haan, do kar do" is "yes, make it two". In Hindi, दो is part of "do it" only after कर.
+    if re.search(r"\bdo\s+kar|दो\s+कर|(?<!कर )दो", text, re.I):
         return False
     text = re.sub(r"(?:₹|\brs\.?)\s*[\d,]*\d|(?<=pay )[\d,]*\d", " ", text.lower())
-    words = [word for word in re.split(r"[\s,.!?;:'\"।-]+", text) if word]
+    words = _words(text)
     return any(word in YES for word in words) and all(word in YES | FILLER for word in words)
 
 

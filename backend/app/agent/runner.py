@@ -26,6 +26,7 @@ from app.config import Settings, get_settings
 from app.db import SessionLocal
 from app.errors import ServiceError
 from app.models import User
+from app.schemas import CallLanguage
 
 log = logging.getLogger(__name__)
 MAX_STEPS = 30  # model and tool steps in one turn
@@ -43,17 +44,26 @@ class Agent:
         thread_id = f"{user.id}:{conversation_id}"
         return {"configurable": {"thread_id": thread_id}, "recursion_limit": MAX_STEPS}
 
-    async def history(self, user: User, conversation_id: uuid.UUID) -> list[dict[str, str]]:
+    async def history(self, user: User, conversation_id: uuid.UUID) -> list[dict[str, str | bool]]:
         state = await self.graph.aget_state(self._config(user, conversation_id))
         roles = {HumanMessage: "user", AIMessage: "assistant"}
         return [
-            {"role": roles[type(message)], "text": message.text}
+            {
+                "role": roles[type(message)],
+                "text": message.text,
+                "on_call": "call" in message.additional_kwargs,
+            }
             for message in state.values.get("messages", [])
             if type(message) in roles and message.text
         ]
 
     async def chat(
-        self, user: User, token: str, text: str, conversation_id: uuid.UUID
+        self,
+        user: User,
+        token: str,
+        text: str,
+        conversation_id: uuid.UUID,
+        call: CallLanguage | None = None,
     ) -> AsyncIterator[Event]:
         """Yield events for one turn. Closing the iterator stops the turn."""
         config = self._config(user, conversation_id)
@@ -67,7 +77,7 @@ class Agent:
         self._count_message(user)
         # The turn runs in its own task, so the MCP connection opens and closes in one place.
         events: asyncio.Queue[Event | None] = asyncio.Queue()
-        turn = asyncio.create_task(self._turn(user, token, text, config, events))
+        turn = asyncio.create_task(self._turn(user, token, text, call, config, events))
         # The task itself frees the conversation. Cleanup code here could be cut short by Stop.
         self.busy[thread_id] = turn
         turn.add_done_callback(lambda _: self.busy.pop(thread_id))
@@ -78,15 +88,16 @@ class Agent:
         finally:
             turn.cancel()
 
-    async def _turn(self, user: User, token: str, text: str, config: dict, events) -> None:
+    async def _turn(self, user: User, token: str, text: str, call, config: dict, events) -> None:
         usage = {"llm_calls": 0, "input_tokens": 0, "cached_tokens": 0, "output_tokens": 0}
         try:
             async with SessionLocal() as session:
-                prompt = await build_prompt(session, user)
+                prompt = await build_prompt(session, user, call)
             async with connect_mcp(token) as mcp:
+                message = HumanMessage(text, additional_kwargs={"call": call} if call else {})
                 context = TurnContext(mcp=mcp, tools=await load_mcp_tools(mcp), prompt=prompt)
                 async for mode, chunk in self.graph.astream(
-                    {"messages": [HumanMessage(text)]},
+                    {"messages": [message]},
                     config,
                     context=context,
                     stream_mode=["messages", "custom", "updates"],

@@ -16,6 +16,8 @@ services:
         sync: false
       - key: RUMIK_API_KEY
         sync: false # optional, Genie's spoken voice
+      - key: GROQ_API_KEY
+        sync: false # optional, understands speech on calls
       - key: JWT_SECRET
         generateValue: true
       - key: LLM_MODEL

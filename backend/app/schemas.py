@@ -213,18 +213,27 @@ class PlaceIn(BaseModel):
     confirmation_id: str
 
 
+CallLanguage = Literal["english", "hindi", "hinglish"]
+
+
 class ChatIn(BaseModel):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
     conversation_id: uuid.UUID | None = None
+    call: CallLanguage | None = None  # set while the user is on a call with Genie
 
 
 class SpeakIn(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
 
 
+class HeardOut(BaseModel):
+    text: str  # empty if there were no words in the sound
+
+
 class ChatMessageOut(BaseModel):
     role: Literal["user", "assistant"]
     text: str
+    on_call: bool = False
 
 
 class ChatOut(BaseModel):

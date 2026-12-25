@@ -11,6 +11,7 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 
 from app.agent.consent import is_yes
 from app.agent.graph import build_graph, shorten
+from app.agent.prompt import build_prompt
 from app.agent.runner import Agent, open_agent, open_memory
 from app.config import Settings, get_settings
 from app.db import SessionLocal
@@ -24,7 +25,15 @@ DOSA = {"dish_id": "D0001"}
 @pytest.mark.parametrize(
     "text",
     ["yes", "Yes, place the order", "ok go ahead", "haan ji, kar do", "Theek hai!", "हाँ, कर दो"]
-    + ["Yes, I agree to pay ₹2,401", "confirm", "sounds good, order it"],
+    + ["Yes, I agree to pay ₹2,401", "confirm", "sounds good, order it"]
+    + [
+        "हाँ, ऑर्डर कर दो।",
+        "हाँ, ओडर कर दो।",
+        "हाँ, ओरडर कर दो",
+        "हां.",
+        "जी हाँ, प्लेस कर दीजिए।",
+        "ठीक है",
+    ],
 )
 def test_plain_yes(text):
     assert is_yes(text, 2401)
@@ -40,6 +49,9 @@ def test_plain_yes(text):
         "yes, remove the dosa",
         "haan, do kar do",
         "हाँ दो कर दो",
+        "हाँ, दो।",
+        "ऑर्डर मत करो",
+        "नहीं रहने दो।",
     ]
     + ["Yes, I agree to pay ₹500", "ok what else do you have?", "nahi", "good", "make it 2"],
 )
@@ -113,9 +125,10 @@ async def talk(server, anonymous, monkeypatch, model):
     async with open_memory() as memory:
         agent = Agent(build_graph(model, memory))
 
-        async def send(text, *steps):
+        async def send(text, *steps, call=None):
             model.steps[:] = steps
-            return [event async for event in agent.chat(user, token, text, conversation_id)]
+            events = agent.chat(user, token, text, conversation_id, call)
+            return [event async for event in events]
 
         async def send_and_stop(text, *steps):
             """Drop the request at the first tool call, as the web server does on Stop."""
@@ -164,6 +177,29 @@ async def test_order_only_after_a_yes(talk):
     assert results(events, "order")[0]["total"] == 686
     assert results(events, "cart")[-1]["items"] == []
     assert [m["role"] for m in await talk.history()] == ["user", "assistant"] * 5
+
+
+async def test_a_call_is_part_of_the_chat_and_follows_its_rules(talk):
+    await talk("hello", "Hi!")
+    order = ("add_to_cart", DOSA), ("preview_order", {}), ("place_order", {"confirmation_id": "x"})
+    events = await talk("ek dosa order karo", *order, "Kar doon?", call="hinglish")
+    assert not results(events, "order")
+    events = await talk("हाँ, ऑर्डर कर दो।", order[-1], "Ho gaya!", call="hinglish")
+    assert results(events, "order")
+    said = [(m["text"], m["on_call"]) for m in await talk.history() if m["role"] == "user"]
+    assert said == [("hello", False), ("ek dosa order karo", True), ("हाँ, ऑर्डर कर दो।", True)]
+
+
+async def test_a_call_sets_the_language_and_a_spoken_style(make_user):
+    token = (await make_user()).headers["Authorization"].removeprefix("Bearer ")
+    async with SessionLocal() as session:
+        user = await user_from_token(session, token)
+        typed, spoken = (
+            await build_prompt(session, user),
+            await build_prompt(session, user, "hindi"),
+        )
+    assert "Reply in the language and script" in typed and "voice call" not in typed
+    assert "Devanagari" in spoken and "Reply in the language and script" not in spoken
 
 
 async def test_model_cannot_agree_to_a_high_total(talk):
