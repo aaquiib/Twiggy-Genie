@@ -27,7 +27,6 @@ const recognitionClass = () => {
 };
 
 export const canListen = () => recognitionClass() !== undefined;
-export const canSpeak = () => "speechSynthesis" in window;
 
 const LISTEN_ERRORS: Record<string, string> = {
   "not-allowed": "Allow the microphone in your browser to speak your order.",
@@ -35,29 +34,51 @@ const LISTEN_ERRORS: Record<string, string> = {
   "audio-capture": "No microphone was found.",
 };
 
-/** Speech to text. Calls onTranscript with everything heard so far, again and again. */
-export function useDictation(language: VoiceLanguage, onTranscript: (text: string) => void) {
+interface Dictation {
+  language: VoiceLanguage;
+  /** Everything heard so far, again and again while the user speaks. */
+  onHeard: (text: string) => void;
+  /** The user paused or pressed the button, and this is what they said. */
+  onDone: (text: string) => void;
+}
+
+/** Speech to text, one message at a time. The browser notices when the user stops speaking. */
+export function useDictation({ language, onHeard, onDone }: Dictation) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const recognition = useRef<Recognition | null>(null);
 
+  // Recognition outlives renders, so its events must reach the newest callbacks.
+  const callbacks = useRef({ onHeard, onDone });
+  useEffect(() => {
+    callbacks.current = { onHeard, onDone };
+  });
   useEffect(() => () => recognition.current?.abort(), []);
 
-  function start() {
+  /** Quiet: the user did not press anything, so do not complain if they say nothing. */
+  function start({ quiet = false } = {}) {
     const Recognizer = recognitionClass();
     if (!Recognizer || recognition.current) return;
     const session = new Recognizer();
+    let heard = "";
+    let failed = false;
     session.lang = language;
     session.interimResults = true;
-    session.onresult = ({ results }) =>
-      onTranscript(Array.from(results, (result) => result[0].transcript).join(""));
+    session.onresult = ({ results }) => {
+      if (recognition.current !== session) return;
+      heard = Array.from(results, (result) => result[0].transcript).join("");
+      callbacks.current.onHeard(heard);
+    };
     session.onerror = (event) => {
-      if (event.error === "aborted") return;
+      failed = true;
+      if (quiet || event.error === "aborted") return;
       setError(LISTEN_ERRORS[event.error] ?? "Voice input stopped working. Try again.");
     };
     session.onend = () => {
+      if (recognition.current !== session) return; // cancelled
       recognition.current = null;
       setListening(false);
+      if (heard.trim() && !failed) callbacks.current.onDone(heard);
     };
     recognition.current = session;
     setError(null);
@@ -65,28 +86,15 @@ export function useDictation(language: VoiceLanguage, onTranscript: (text: strin
     session.start();
   }
 
-  /** Stop listening but keep what was heard. */
+  /** The user is done speaking. */
   const stop = () => recognition.current?.stop();
   /** Stop listening and ignore anything still being recognised. */
-  const cancel = () => {
-    if (!recognition.current) return;
-    recognition.current.onresult = () => {};
-    recognition.current.abort();
-  };
+  function cancel() {
+    const session = recognition.current;
+    recognition.current = null;
+    setListening(false);
+    session?.abort();
+  }
 
   return { listening, error, start, stop, cancel };
-}
-
-export function speak(text: string, language: VoiceLanguage): void {
-  const utterance = new SpeechSynthesisUtterance(text.replace(/[*#]|^\s*-/gm, ""));
-  // An English voice cannot read Devanagari, whatever the user picked for the microphone.
-  utterance.lang = /[\u0900-\u097F]/.test(text) ? "hi-IN" : language;
-  const voice = speechSynthesis.getVoices().find((voice) => voice.lang === utterance.lang);
-  if (voice) utterance.voice = voice;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(utterance);
-}
-
-export function stopSpeaking(): void {
-  if (canSpeak()) speechSynthesis.cancel();
 }

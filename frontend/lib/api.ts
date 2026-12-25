@@ -102,6 +102,13 @@ export const api = {
     }
   },
 
+  /** Genie's voice, as raw sound that starts to arrive while the rest is being made. */
+  async speak(text: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    const response = await request("/api/voice", { method: "POST", body: { text }, signal });
+    if (!response.body) throw new ApiError(502, "VOICE_FAILED", "No sound arrived.");
+    return response.body;
+  },
+
   getChat: (conversationId: string, signal?: AbortSignal) =>
     json<{ messages: HistoryMessage[] }>(`/api/chat/${conversationId}`, { signal }),
   async *sendChat(

@@ -6,7 +6,7 @@ import { chatReducer, emptyChat } from "./chat-state";
 import { isFinished } from "./format";
 import { getConversationId, setConversationId } from "./session";
 import type { Cart, Order } from "./types";
-import { stopSpeaking } from "./use-voice";
+import { stopSpeaking } from "./speech";
 
 const DROPPED = "The connection dropped. Check your cart and orders before you try again.";
 

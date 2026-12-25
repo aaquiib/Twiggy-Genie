@@ -1,4 +1,6 @@
-import { canListen, canSpeak, stopSpeaking, type VoiceLanguage } from "@/lib/use-voice";
+import { Icon } from "@/components/icon";
+import { allowSound, stopSpeaking, useSpeaking } from "@/lib/speech";
+import type { VoiceLanguage } from "@/lib/use-voice";
 
 const LANGUAGES: { value: VoiceLanguage; label: string; name: string }[] = [
   { value: "en-IN", label: "English", name: "English" },
@@ -12,9 +14,9 @@ interface Props {
   onReadAloud: (on: boolean) => void;
 }
 
-/** Voice settings. Shows nothing in browsers without speech support. */
+/** Voice settings, and a way to stop Genie while they speak. */
 export function VoiceOptions({ language, onLanguage, readAloud, onReadAloud }: Props) {
-  if (!canListen() && !canSpeak()) return null;
+  const speaking = useSpeaking();
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
@@ -40,13 +42,22 @@ export function VoiceOptions({ language, onLanguage, readAloud, onReadAloud }: P
           </label>
         ))}
       </fieldset>
-      {canSpeak() && (
+      {speaking ? (
+        <button
+          type="button"
+          onClick={stopSpeaking}
+          className="flex min-h-8 items-center gap-1.5 rounded-md bg-ink/10 px-2 font-semibold"
+        >
+          <Icon name="stop" className="size-4" />
+          Stop Genie&apos;s voice
+        </button>
+      ) : (
         <label className="flex min-h-8 cursor-pointer items-center gap-2">
           <input
             type="checkbox"
             checked={readAloud}
             onChange={(event) => {
-              if (!event.target.checked) stopSpeaking();
+              if (event.target.checked) allowSound();
               onReadAloud(event.target.checked);
             }}
             className="size-4 accent-ink"

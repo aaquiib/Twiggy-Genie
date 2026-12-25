@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --import tsx --test tests/sse.test.ts tests/chat-state.test.ts"
+    "test": "node --import tsx --test tests/sse.test.ts tests/chat-state.test.ts tests/pcm.test.ts"
   },
   "dependencies": {
     "next": "16.5.3",

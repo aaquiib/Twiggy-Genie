@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     chat_messages_per_user: int = 100  # per day, so one user cannot use up the total
     chat_messages_per_minute: int = 30  # per client address
 
+    # Genie's voice, from rumik.ai. Without a key, the browser's own voice is used.
+    rumik_api_key: str | None = None
+    voice_characters_per_day: int = 20_000  # across all users, about ₹10
+    voice_characters_per_user: int = 6_000
+
     # Order safety
     confirmation_ttl_minutes: int = 10
     reconfirm_above: int = 2000

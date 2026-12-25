@@ -218,6 +218,10 @@ class ChatIn(BaseModel):
     conversation_id: uuid.UUID | None = None
 
 
+class SpeakIn(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+
+
 class ChatMessageOut(BaseModel):
     role: Literal["user", "assistant"]
     text: str

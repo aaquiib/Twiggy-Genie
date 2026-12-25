@@ -8,8 +8,9 @@ import { Icon } from "@/components/icon";
 import { Notice } from "@/components/notice";
 import { useShop } from "@/components/shop-provider";
 import { usePreference } from "@/lib/use-preference";
-import { speak, stopSpeaking, type VoiceLanguage } from "@/lib/use-voice";
-import { Composer } from "./composer";
+import { speak, stopSpeaking } from "@/lib/speech";
+import type { VoiceLanguage } from "@/lib/use-voice";
+import { Composer, type ComposerHandle } from "./composer";
 import { EmptyChat } from "./empty-chat";
 import { Reply } from "./reply";
 import { VoiceOptions } from "./voice-options";
@@ -25,10 +26,17 @@ export function ChatScreen() {
   const last = messages.at(-1);
   const finishedText = last?.role === "assistant" && last.status === "done" ? last.text : "";
 
+  // A spoken message gets a spoken reply, then the microphone opens for the next one.
+  const composer = useRef<ComposerHandle>(null);
+  const spoken = useRef(false);
   // Read a reply only when it finishes streaming here, not when an old chat loads.
   const wasStreaming = useRef(false);
   useEffect(() => {
-    if (wasStreaming.current && finishedText && readAloud === "on") speak(finishedText, language);
+    if (wasStreaming.current && finishedText && (spoken.current || readAloud === "on")) {
+      void speak(finishedText, language).then((heardAll) => {
+        if (heardAll && spoken.current) composer.current?.listen();
+      });
+    }
     wasStreaming.current = chat.streaming;
   }, [chat.streaming, finishedText, readAloud, language]);
   useEffect(() => stopSpeaking, []);
@@ -104,10 +112,14 @@ export function ChatScreen() {
         <div className="shrink-0 border-t border-line bg-white py-2">
           <div className="mx-auto max-w-2xl space-y-1 px-4">
             <Composer
+              ref={composer}
               streaming={chat.streaming}
               disabled={chat.loading}
               language={language}
-              onSend={(text) => void chat.send(text)}
+              onSend={(text, bySpeech) => {
+                spoken.current = bySpeech;
+                void chat.send(text);
+              }}
               onStop={chat.stop}
             />
             <VoiceOptions

@@ -8,6 +8,8 @@ Order food from any AI assistant, over MCP.
 
 Diet, allergen, budget and confirmation rules are enforced in the backend, so they hold whichever assistant is connected. See [ARCHITECTURE.md](ARCHITECTURE.md) for how and why.
 
+**Web app:** https://twiggyfrontend.vercel.app
+
 **Live MCP server:** `https://twiggy-genie-frsq.onrender.com/mcp`. An uptime monitor pings it so the free host does not put it to sleep. If it ever is asleep, the first request can take a minute or more.
 
 ## Connect an MCP client
@@ -132,7 +134,7 @@ How to read these numbers:
 
 | Part | Host | Settings |
 |---|---|---|
-| API, MCP server and Genie | Render | [`render.yaml`](render.yaml). It asks for `DATABASE_URL`, `LLM_API_KEY` and `CORS_ORIGINS` |
+| API, MCP server and Genie | Render | [`render.yaml`](render.yaml). It asks for `DATABASE_URL`, `LLM_API_KEY`, `CORS_ORIGINS` and the optional `RUMIK_API_KEY` |
 | Web app | Vercel | Root directory `frontend`, and `NEXT_PUBLIC_API_URL` set to the Render address |
 
 Before the first deploy, and after any change to the tables or the dataset, run `uv run sh scripts/release.sh` in `backend` with `DATABASE_URL` set to the live database. New versions go live only after the tests pass on GitHub.
@@ -152,7 +154,7 @@ The server is on Render's free plan. After 15 quiet minutes it sleeps, so an upt
 | G1 Streaming with tool trace | Done |
 | G2 Usual orders | Done |
 | G3 Live order tracking | Done |
-| Bonus: voice in and out | Built, not yet tried with a real microphone |
+| Bonus: voice ordering, hands-free | Done. Press the microphone once and talk; Genie answers aloud and listens again. Speech is recognised by the browser (Chrome, Edge or Safari) and spoken by [Rumik](https://rumik.ai), or by the browser if Rumik is unavailable |
 | Bonus: Hinglish | Done |
 | Bonus: suggestions by time of day | Done |
 
