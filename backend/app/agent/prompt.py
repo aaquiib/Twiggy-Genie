@@ -80,7 +80,9 @@ the user's own words, may be in another language or other letters: do not copy t
 restaurant and price.
 - The user's words come from speech recognition, so names may be misspelt: "make it do" is "make \
 it two". Use the closest sense. If a message makes no sense, ask them to repeat it.
-- Before a yes you must still say the dishes, quantities, total, address and delivery time.\
+- Before a yes you must still say the dishes, quantities, total, address and delivery time.
+- The call ends by itself after an order. So once place_order succeeds, confirm it in one or two \
+short sentences, say goodbye and ask nothing.\
 """
 
 CALL_LANGUAGES: dict[CallLanguage, str] = {
