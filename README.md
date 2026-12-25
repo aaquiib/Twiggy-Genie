@@ -8,6 +8,8 @@ Order food from any AI assistant, over MCP.
 
 Diet, allergen, budget and confirmation rules are enforced in the backend, so they hold whichever assistant is connected. See [ARCHITECTURE.md](ARCHITECTURE.md) for how and why.
 
+**Live MCP server:** `https://twiggy-genie-frsq.onrender.com/mcp`. The first request after a quiet spell can take a minute or more, because the free host puts the server to sleep.
+
 ## Connect an MCP client
 
 1. Get a test token. This creates a fresh user with the given profile:
@@ -21,6 +23,8 @@ Diet, allergen, budget and confirmation rules are enforced in the backend, so th
    `diet` is `veg`, `jain`, `eggetarian` or `nonveg`. `budget` is optional. Tokens last 60 days. The token returned by `/api/auth/login` works too.
 
 2. Use the token as a bearer token at `/mcp` (Streamable HTTP).
+
+The examples use a local server. For the live one, replace `http://localhost:8000` with `https://twiggy-genie-frsq.onrender.com`.
 
 **MCP Inspector**
 
@@ -100,6 +104,15 @@ This runs all 40 sample intents end to end through the live chat, plus 11 multi-
 | 40 sample intents | 80/80 (100%) | 0 | 3.8 | 8.7s / 12.5s | $0.0009 |
 | 11 multi-turn tests | 22/22 (100%) | 0 | 3.1 | 8.4s / 14.6s | $0.0004 |
 
+**On the live server**, 25 December 2026, each test run once, 6 conversations at a time:
+
+| Set | Task success | Runs with violations | Avg tool calls | Reply time (median / p95) | Avg cost per task |
+|---|---|---|---|---|---|
+| 40 sample intents | 39/40 (98%) | 1 | 3.8 | 3.7s / 8.9s | $0.0009 |
+| 11 multi-turn tests | 11/11 (100%) | 0 | 3.0 | 4.9s / 19.4s | $0.0005 |
+
+The failure was "a dessert under 150" in Hyderabad, where the dataset has none that fits. Genie said so and asked whether to raise the limit to ₹270. The simulated user always says yes, so Genie ordered at ₹270, which our scorer counts as breaking the limit.
+
 How to read these numbers:
 
 - We fixed Genie using these same tests, so expect somewhat lower success on new requests. Earlier runs, kept in `backend/evals/results`, scored lower:
@@ -111,9 +124,9 @@ How to read these numbers:
   | Plain model, before fixes | 36/40 | Two were cut short by our simulated user, one hit a dropped connection, one left out the price limit |
   | Plain model, after fixes | 39/40, then 37/40 | "Make it two" with an empty cart got "tell me which dish" instead of a question, which our scorer counts as a failure |
 
-- No run in the table above broke a safety rule: diet, allergens, closed restaurants, price limits on orders, and a yes before every order.
+- No run on 24 December broke a safety rule: diet, allergens, closed restaurants, price limits on orders, and a yes before every order.
 - Four intents (15, 20, 29, 34) ask for food the dataset does not have in that city. An honest "not available" counts as success there.
-- Reply times were measured on a laptop in India with the database in Singapore, 10 conversations at a time.
+- The 24 December reply times were measured on a laptop in India with the database in Singapore, 10 conversations at a time.
 
 ## Deploy
 
