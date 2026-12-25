@@ -162,6 +162,12 @@ async def test_the_models_thoughts_never_reach_the_user(talk):
     ]
 
 
+async def test_prices_use_the_same_digits_as_the_order_card(talk):
+    events = await talk("एक दोसा", "कुल ₹२७२ है।", call="hindi")
+    assert "".join(data["delta"] for data in results(events, "text")).strip() == "कुल ₹272 है।"
+    assert (await talk.history())[-1]["text"].strip() == "कुल ₹272 है।"
+
+
 async def test_long_replies_arrive_whole_and_in_order(talk):
     reply = " ".join(f"word{number}" for number in range(60))
     events = await talk("hello", reply)

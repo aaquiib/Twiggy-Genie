@@ -20,7 +20,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
 from app.agent.events import Event
-from app.agent.graph import TurnContext, build_graph
+from app.agent.graph import NORMAL_DIGITS, TurnContext, build_graph
 from app.agent.prompt import build_prompt, language_reminder
 from app.config import Settings, get_settings
 from app.db import SessionLocal
@@ -50,7 +50,7 @@ class Agent:
         return [
             {
                 "role": roles[type(message)],
-                "text": message.text,
+                "text": message.text.translate(NORMAL_DIGITS),
                 "on_call": "call" in message.additional_kwargs,
             }
             for message in state.values.get("messages", [])

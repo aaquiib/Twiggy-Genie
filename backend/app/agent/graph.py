@@ -36,6 +36,7 @@ THOUGHTS = re.compile(
     re.I,
 )
 HELD_LETTERS = 80
+NORMAL_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")  # as on the order cards
 TRIES = 3
 TURNS_WITH_FULL_RESULTS = 3
 
@@ -100,7 +101,7 @@ async def stream_reply(
     async with aclosing(model.astream(messages)) as chunks:
         async for chunk in chunks:
             reply = chunk if reply is None else reply + chunk
-            held += chunk.text
+            held += chunk.text.translate(NORMAL_DIGITS)
             if check and not open_ and THOUGHTS.search(held):
                 return None
             open_ = open_ or len(held) >= HELD_LETTERS
