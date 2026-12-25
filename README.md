@@ -12,12 +12,24 @@ Diet, allergen, budget and confirmation rules are enforced in the backend, so th
 
 **Live MCP server:** `https://twiggy-genie-frsq.onrender.com/mcp`. An uptime monitor pings it so the free host does not put it to sleep. If it ever is asleep, the first request can take a minute or more.
 
+## Test logins
+
+For the [web app](https://twiggyfrontend.vercel.app). The password for all three is `twiggy-demo-2026`.
+
+| Email | Diet | Allergy | Usual budget | City |
+|---|---|---|---|---|
+| `veg.demo@example.com` | Veg | Peanut | ₹500 | Bengaluru |
+| `nonveg.demo@example.com` | Non-veg | None | ₹400 | Hyderabad |
+| `jain.demo@example.com` | Jain | None | Not set | Mumbai |
+
+These logins are shared, so you may see someone else's chat, cart or orders. Sign up for an account of your own to start clean.
+
 ## Connect an MCP client
 
 1. Get a test token. This creates a fresh user with the given profile:
 
    ```bash
-   curl -X POST http://localhost:8000/api/eval/token \
+   curl -X POST https://twiggy-genie-frsq.onrender.com/api/eval/token \
      -H "Content-Type: application/json" \
      -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
    ```
@@ -26,12 +38,12 @@ Diet, allergen, budget and confirmation rules are enforced in the backend, so th
 
 2. Use the token as a bearer token at `/mcp` (Streamable HTTP).
 
-The examples use a local server. For the live one, replace `http://localhost:8000` with `https://twiggy-genie-frsq.onrender.com`.
+The examples use the live server. For a local one, replace `https://twiggy-genie-frsq.onrender.com` with `http://localhost:8000`.
 
 **MCP Inspector**
 
 ```bash
-npx @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport http \
+npx @modelcontextprotocol/inspector --cli https://twiggy-genie-frsq.onrender.com/mcp --transport http \
   --header "Authorization: Bearer <token>" --method tools/list
 ```
 
@@ -41,12 +53,38 @@ npx @modelcontextprotocol/inspector --cli http://localhost:8000/mcp --transport 
 {
   "mcpServers": {
     "twiggy": {
-      "url": "http://localhost:8000/mcp",
+      "url": "https://twiggy-genie-frsq.onrender.com/mcp",
       "headers": { "Authorization": "Bearer <token>" }
     }
   }
 }
 ```
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http twiggy https://twiggy-genie-frsq.onrender.com/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+**Claude Desktop** (`claude_desktop_config.json`). It needs Node, because `mcp-remote` passes the token on:
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "command": "npx",
+      "args": [
+        "-y", "mcp-remote", "https://twiggy-genie-frsq.onrender.com/mcp",
+        "--header", "Authorization:${AUTH}"
+      ],
+      "env": { "AUTH": "Bearer <token>" }
+    }
+  }
+}
+```
+
+Then ask for food, for example "Order me a masala dosa, show me the preview first".
 
 | Tool | What it does |
 |---|---|
@@ -147,7 +185,7 @@ The server is on Render's free plan. After 15 quiet minutes it sleeps, so an upt
 |---|---|
 | M1 Auth and profile | Done |
 | M2 Commerce API | Done |
-| M3 MCP server | Done, checked with MCP Inspector |
+| M3 MCP server | Done, checked with MCP Inspector, and by ordering on the live server from Claude Code |
 | M4 Genie agent | Done |
 | M5 Guardrails in code | Done |
 | M6 Evals | Done, results above |
