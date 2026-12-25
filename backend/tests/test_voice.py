@@ -134,7 +134,11 @@ async def test_openai_listens_when_groq_is_busy(listeners, make_user):
 async def test_noise_is_not_taken_for_words(listeners, make_user):
     replies, _ = listeners
     client = await make_user()
-    for noise in [groq_reply("Thank you.", no_speech_prob=0.9), groq_reply("Haan.", 0.1, -1.5)]:
+    for noise in [
+        groq_reply("Thank you.", no_speech_prob=0.9),
+        groq_reply("Haan.", 0.1, -1.5),
+        groq_reply(" झाल", 0.47),
+    ]:
         replies["groq"] = noise
         assert (await client.post(HEAR, content=ONE_SECOND)).json() == {"text": ""}
     replies["groq"], replies["openai"] = 429, {"text": "नमस्ते"}  # OpenAI repeating its hint

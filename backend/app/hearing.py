@@ -26,6 +26,7 @@ MIN_SECONDS = 0.2
 # the hint comes back, nobody spoke. A longer hint about food made it invent food orders.
 # Hindi letters in the hint also stop it from writing Hindi in Urdu letters.
 HINT = "नमस्ते।"
+SILENCE = "झाल"  # not a word anyone orders with: Whisper writes it when nobody spoke
 LETTERS = re.compile(r"[a-z0-9\u0900-\u097f]", re.I)
 
 allowance = Allowance()
@@ -65,11 +66,12 @@ async def _ask_groq(sound: bytes, language: CallLanguage) -> str:
         response_format="verbose_json",
     )
     # Whisper also invents words from noise, but says how sure it is that somebody spoke.
-    return "".join(
+    text = "".join(
         part["text"]
         for part in reply["segments"]
         if part["no_speech_prob"] < 0.6 and part["avg_logprob"] > -1
     )
+    return "" if _words(text) == SILENCE else text
 
 
 async def _ask_openai(sound: bytes, language: CallLanguage) -> str:
