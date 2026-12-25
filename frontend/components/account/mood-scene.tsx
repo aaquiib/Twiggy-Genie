@@ -26,7 +26,10 @@ export function MoodScene({ focus }: { focus: Focus }) {
       className="flex flex-col lg:sticky lg:top-0 lg:h-dvh"
     >
       {/* Sizes below are in cqw and cqh, so the picture fits any shape of screen. */}
-      <div className="relative h-86 overflow-hidden bg-turmeric [container-type:size] sm:h-120 lg:h-auto lg:min-h-0 lg:flex-1">
+      <div
+        data-paused={!playing || undefined}
+        className="relative h-86 overflow-hidden bg-turmeric [container-type:size] data-paused:**:[animation-play-state:paused] sm:h-120 lg:h-auto lg:min-h-0 lg:flex-1"
+      >
         <Street className="absolute inset-0 size-full" />
         <Bunting className="absolute top-14 left-1/2 w-full min-w-[640px] -translate-x-1/2 sm:top-16" />
         {mood === "rain" && (
@@ -45,14 +48,14 @@ export function MoodScene({ focus }: { focus: Focus }) {
           <button
             type="button"
             onClick={toggle}
-            aria-label={playing ? "Pause the conversation" : "Play the conversation"}
+            aria-label={playing ? "Pause the animation" : "Play the animation"}
             className="absolute top-3 right-3 grid size-11 place-items-center rounded-full bg-ink text-white hover:bg-[#24503f]"
           >
             <Icon name={playing ? "pause" : "play"} />
           </button>
         )}
 
-        <div className="absolute inset-0 [--genie:min(29cqw,34cqh)] [--girl:min(37cqw,43cqh)] [--pot:6cqh]">
+        <div className="pointer-events-none absolute inset-0 [--genie:min(29cqw,34cqh)] [--girl:min(37cqw,43cqh)] [--pot:6cqh]">
           <div className="absolute -bottom-1 left-[5%] w-(--girl) animate-breathe">
             <Girl
               talking={girlsTurn && !typing && !shy}
