@@ -19,9 +19,19 @@ interface Props {
   language: VoiceLanguage;
   onSend: (text: string, spoken: boolean) => void;
   onStop: () => void;
+  /** The user pressed the microphone to speak. */
+  onMicrophone: () => void;
 }
 
-export function Composer({ ref, streaming, disabled, language, onSend, onStop }: Props) {
+export function Composer({
+  ref,
+  streaming,
+  disabled,
+  language,
+  onSend,
+  onStop,
+  onMicrophone,
+}: Props) {
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const typedBefore = useRef("");
@@ -57,6 +67,7 @@ export function Composer({ ref, streaming, disabled, language, onSend, onStop }:
 
   function toggleDictation() {
     if (dictation.listening) return dictation.stop();
+    onMicrophone();
     allowSound();
     stopSpeaking(); // or the microphone would hear the reply being read
     typedBefore.current = text && `${text.trimEnd()} `;

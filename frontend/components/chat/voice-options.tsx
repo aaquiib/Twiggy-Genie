@@ -20,28 +20,6 @@ export function VoiceOptions({ language, onLanguage, readAloud, onReadAloud }: P
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
-      <fieldset className="flex items-center">
-        <legend className="sr-only">Voice language</legend>
-        <span aria-hidden="true" className="mr-1 text-ink-soft">
-          Voice
-        </span>
-        {LANGUAGES.map(({ value, label, name }) => (
-          <label
-            key={value}
-            className="flex min-h-8 cursor-pointer items-center rounded-md px-2 text-ink-soft has-checked:bg-ink/10 has-checked:font-semibold has-checked:text-ink has-focus-visible:outline-3 has-focus-visible:outline-ink"
-          >
-            <input
-              type="radio"
-              name="voice-language"
-              aria-label={name}
-              checked={language === value}
-              onChange={() => onLanguage(value)}
-              className="sr-only"
-            />
-            <span aria-hidden="true">{label}</span>
-          </label>
-        ))}
-      </fieldset>
       {speaking ? (
         <button
           type="button"
@@ -52,19 +30,41 @@ export function VoiceOptions({ language, onLanguage, readAloud, onReadAloud }: P
           Stop Genie&apos;s voice
         </button>
       ) : (
-        <label className="flex min-h-8 cursor-pointer items-center gap-2">
-          <input
-            type="checkbox"
-            checked={readAloud}
-            onChange={(event) => {
-              if (event.target.checked) allowSound();
-              onReadAloud(event.target.checked);
-            }}
-            className="size-4 accent-ink"
-          />
-          Read replies aloud
-        </label>
+        <fieldset className="flex items-center">
+          <legend className="sr-only">Voice language</legend>
+          <span aria-hidden="true" className="mr-1 text-ink-soft">
+            Voice
+          </span>
+          {LANGUAGES.map(({ value, label, name }) => (
+            <label
+              key={value}
+              className="flex min-h-8 cursor-pointer items-center rounded-md px-2 text-ink-soft has-checked:bg-ink/10 has-checked:font-semibold has-checked:text-ink has-focus-visible:outline-3 has-focus-visible:outline-ink"
+            >
+              <input
+                type="radio"
+                name="voice-language"
+                aria-label={name}
+                checked={language === value}
+                onChange={() => onLanguage(value)}
+                className="sr-only"
+              />
+              <span aria-hidden="true">{label}</span>
+            </label>
+          ))}
+        </fieldset>
       )}
+      <label className="flex min-h-8 cursor-pointer items-center gap-2">
+        <input
+          type="checkbox"
+          checked={readAloud}
+          onChange={(event) => {
+            if (event.target.checked) allowSound();
+            onReadAloud(event.target.checked);
+          }}
+          className="size-4 accent-ink"
+        />
+        Read replies aloud
+      </label>
     </div>
   );
 }

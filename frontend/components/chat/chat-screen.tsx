@@ -19,20 +19,20 @@ export function ChatScreen() {
   const { chat } = useShop();
   const { messages } = chat.state;
   const [language, setLanguage] = usePreference<VoiceLanguage>("voice-language", "en-IN");
-  const [readAloud, setReadAloud] = usePreference<"on" | "off">("read-aloud", "off");
+  const [readAloud, setReadAloud] = usePreference<"on" | "off" | "unset">("read-aloud", "unset");
   const { scroller, content } = useStickToBottom(messages.length);
 
   const empty = !chat.loading && messages.length === 0 && !chat.loadError;
   const last = messages.at(-1);
   const finishedText = last?.role === "assistant" && last.status === "done" ? last.text : "";
 
-  // A spoken message gets a spoken reply, then the microphone opens for the next one.
+  // Once the reply to a spoken message is read out, the microphone opens for the next one.
   const composer = useRef<ComposerHandle>(null);
   const spoken = useRef(false);
   // Read a reply only when it finishes streaming here, not when an old chat loads.
   const wasStreaming = useRef(false);
   useEffect(() => {
-    if (wasStreaming.current && finishedText && (spoken.current || readAloud === "on")) {
+    if (wasStreaming.current && finishedText && readAloud === "on") {
       void speak(finishedText, language).then((heardAll) => {
         if (heardAll && spoken.current) composer.current?.listen();
       });
@@ -121,12 +121,17 @@ export function ChatScreen() {
                 void chat.send(text);
               }}
               onStop={chat.stop}
+              // Whoever talks to Genie expects an answer aloud, unless they chose otherwise.
+              onMicrophone={() => readAloud === "unset" && setReadAloud("on")}
             />
             <VoiceOptions
               language={language}
               onLanguage={setLanguage}
               readAloud={readAloud === "on"}
-              onReadAloud={(on) => setReadAloud(on ? "on" : "off")}
+              onReadAloud={(on) => {
+                if (!on) stopSpeaking();
+                setReadAloud(on ? "on" : "off");
+              }}
             />
           </div>
         </div>
