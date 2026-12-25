@@ -8,7 +8,7 @@ Order food from any AI assistant, over MCP.
 
 Diet, allergen, budget and confirmation rules are enforced in the backend, so they hold whichever assistant is connected. See [ARCHITECTURE.md](ARCHITECTURE.md) for how and why.
 
-**Live MCP server:** `https://twiggy-genie-frsq.onrender.com/mcp`. The first request after a quiet spell can take a minute or more, because the free host puts the server to sleep.
+**Live MCP server:** `https://twiggy-genie-frsq.onrender.com/mcp`. An uptime monitor pings it so the free host does not put it to sleep. If it ever is asleep, the first request can take a minute or more.
 
 ## Connect an MCP client
 
@@ -137,7 +137,7 @@ How to read these numbers:
 
 Before the first deploy, and after any change to the tables or the dataset, run `uv run sh scripts/release.sh` in `backend` with `DATABASE_URL` set to the live database. New versions go live only after the tests pass on GitHub.
 
-The server is on Render's free plan. After 15 quiet minutes it sleeps, and the next request can take a minute or more.
+The server is on Render's free plan. After 15 quiet minutes it sleeps, so an uptime monitor pings `/health` every few minutes. That check does not touch the database.
 
 ## Feature status
 

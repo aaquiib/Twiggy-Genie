@@ -40,6 +40,10 @@ async def service_error(_: Request, error: ServiceError) -> JSONResponse:
     return JSONResponse({"error": body}, status_code=error.status)
 
 
+# Uptime monitors often send HEAD, and many are given only the bare address.
+@app.head("/", include_in_schema=False)
+@app.get("/", include_in_schema=False)
+@app.head("/health", include_in_schema=False)
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}

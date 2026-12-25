@@ -70,3 +70,9 @@ async def test_eval_token_accepts_loose_input(anonymous):
     assert profile["default_budget"] is None
     body = {"diet": "veg", "allergens": None, "budget": 499.5}
     assert (await anonymous.post("/api/eval/token", json=body)).status_code == 200
+
+
+async def test_uptime_monitors_get_an_answer(anonymous):
+    for path in ("/", "/health"):
+        assert (await anonymous.get(path)).status_code == 200
+        assert (await anonymous.head(path)).status_code == 200
