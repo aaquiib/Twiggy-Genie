@@ -67,6 +67,7 @@ Both routes keep our keys on the server and limit use per user and per day.
 | Restaurant descriptions are never returned | Some contain prompt injections. Text that is not sent cannot do harm, while a filter can miss new wording | Clients lose a line of marketing text |
 | The order timeline is saved when an order is placed; status is the latest event whose time has come | Needs no background job, survives restarts and lets the database sleep | A real kitchen would send live updates instead |
 | One agent, not several | Ordering is one conversation; more agents add delay, cost and mistakes | One longer prompt |
+| The first 80 letters of a reply are held back and checked | The model sometimes writes its private thoughts as the reply. Code drops those and asks again, before anyone reads or hears them | Text starts a fraction of a second later |
 | Consent is checked by a word list | Predictable and testable. An unknown phrase means asking again, which is the safe mistake | Unusual ways of saying yes need a second try |
 | Search filters one city's 500 dishes in Python | Lets the result explain why nothing matched | Would move into SQL for a large catalogue |
 | Only `is_open` blocks orders; opening hours are shown | The dataset names `is_open` as the rule. `ENFORCE_OPEN_HOURS=true` turns hours on | The two can disagree |

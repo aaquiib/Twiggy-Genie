@@ -153,6 +153,8 @@ This runs all 40 sample intents end to end through the live chat, plus 11 multi-
 
 The failure was "a dessert under 150" in Hyderabad, where the dataset has none that fits. Genie said so and asked whether to raise the limit to ₹270. The simulated user always says yes, so Genie ordered at ₹270, which our scorer counts as breaking the limit.
 
+Later on 25 December we changed how Genie writes replies, and ran everything once more on a laptop: 39/40 and 11/11, with no violations. In the one failure, Genie took the user's usual budget as a limit for an office order of 10 and asked, instead of ordering. The same test then passed 4 times out of 4.
+
 How to read these numbers:
 
 - We fixed Genie using these same tests, so expect somewhat lower success on new requests. Earlier runs, kept in `backend/evals/results`, scored lower:
