@@ -115,6 +115,15 @@ How to read these numbers:
 - Four intents (15, 20, 29, 34) ask for food the dataset does not have in that city. An honest "not available" counts as success there.
 - Reply times were measured on a laptop in India with the database in Singapore, 10 conversations at a time.
 
+## Deploy
+
+| Part | Host | Settings |
+|---|---|---|
+| API, MCP server and Genie | Render | [`render.yaml`](render.yaml). It asks for `DATABASE_URL`, `LLM_API_KEY` and `CORS_ORIGINS` |
+| Web app | Vercel | Root directory `frontend`, and `NEXT_PUBLIC_API_URL` set to the Render address |
+
+Each release first runs `backend/scripts/release.sh`, which updates the tables and loads the dataset. New versions go live only after the tests pass on GitHub.
+
 ## Feature status
 
 | Requirement | Status |

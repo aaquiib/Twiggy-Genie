@@ -1,0 +1,25 @@
+# Hosts the API, the MCP server and Genie on Render, as one service.
+# The web app is hosted on Vercel, from the frontend folder.
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    rootDir: backend
+    region: singapore # next to the database
+    plan: 0.5c-512mb # the free plan sleeps after 15 quiet minutes
+    autoDeployTrigger: checksPass
+    preDeployCommand: sh scripts/release.sh
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false # asked for once in the dashboard, never stored here
+      - key: LLM_API_KEY
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: LLM_MODEL
+        value: openai:gpt-6-luna
+      - key: LLM_REASONING
+        value: low
+      - key: CORS_ORIGINS
+        sync: false # the web app's address
