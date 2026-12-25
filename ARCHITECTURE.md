@@ -56,6 +56,8 @@ A call is a layer around the chat, not a second way to order. What the user says
 
 **Interrupting.** Any sound while Genie talks pauses the voice at once, because it may be Genie's own echo. If the sound stops with the voice, it was an echo and Genie goes on from the same syllable. If it continues, it is the user: once their words arrive, the old reply is dropped and Genie answers the new message.
 
+**Ending.** The call screen covers the chat until the call is over. Once an order is placed, Genie says goodbye and the web app hangs up two seconds later. If the user speaks in that time, the call goes on until Genie's answer is not a question.
+
 **Noise must not become an order.** Speech models invent words from silence, and an invented "yes" would be dangerous. So a sound needs 120 ms without Genie's voice to count, Whisper's own doubts are respected, and a "yes" is still valid only right after a preview.
 
 Both routes keep our keys on the server and limit use per user and per day.

@@ -194,7 +194,7 @@ The server is on Render's free plan. After 15 quiet minutes it sleeps, so an upt
 | G1 Streaming with tool trace | Done |
 | G2 Usual orders | Done |
 | G3 Live order tracking | Done |
-| Bonus: voice ordering | Done. Press the phone button, choose English, Hindi or Hinglish, and talk. You can interrupt Genie, and the conversation shows in the chat. Whisper on Groq listens, with OpenAI as the backup, and [Rumik](https://rumik.ai) speaks. The microphone button only types what you say into the text box |
+| Bonus: voice ordering | Done. Press **Call** above the chat, choose English, Hindi or Hinglish, and talk. You can interrupt Genie. The call ends by itself after an order, and the conversation is in the chat. Whisper on Groq listens, with OpenAI as the backup, and [Rumik](https://rumik.ai) speaks. The microphone button only types what you say into the text box |
 | Bonus: Hinglish | Done |
 | Bonus: suggestions by time of day | Done |
 
