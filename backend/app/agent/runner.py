@@ -21,7 +21,7 @@ from psycopg_pool import AsyncConnectionPool
 
 from app.agent.events import Event
 from app.agent.graph import TurnContext, build_graph
-from app.agent.prompt import build_prompt
+from app.agent.prompt import build_prompt, language_reminder
 from app.config import Settings, get_settings
 from app.db import SessionLocal
 from app.errors import ServiceError
@@ -95,19 +95,21 @@ class Agent:
                 prompt = await build_prompt(session, user, call)
             async with connect_mcp(token) as mcp:
                 message = HumanMessage(text, additional_kwargs={"call": call} if call else {})
-                context = TurnContext(mcp=mcp, tools=await load_mcp_tools(mcp), prompt=prompt)
+                context = TurnContext(
+                    mcp=mcp,
+                    tools=await load_mcp_tools(mcp),
+                    prompt=prompt,
+                    reminder=language_reminder(call),
+                )
                 async for mode, chunk in self.graph.astream(
                     {"messages": [message]},
                     config,
                     context=context,
-                    stream_mode=["messages", "custom", "updates"],
+                    stream_mode=["custom", "updates"],
                     durability="exit",  # save once per turn, not after every step
                 ):
                     if mode == "custom":
                         events.put_nowait(chunk)
-                    elif mode == "messages" and isinstance(chunk[0], AIMessage):
-                        if chunk[0].text:
-                            events.put_nowait(("text", {"delta": chunk[0].text}))
                     elif mode == "updates" and "think" in chunk:
                         spent = chunk["think"]["messages"][-1].usage_metadata or {}
                         usage["llm_calls"] += 1

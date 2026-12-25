@@ -151,6 +151,23 @@ def results(events, name="tool_end"):
     return [data for event, data in events if event == name]
 
 
+async def test_the_models_thoughts_never_reach_the_user(talk):
+    thoughts = "The user said okay after the order, so no tool call is needed. Reply briefly."
+    events = await talk("theek hai", thoughts, thoughts, "Theek hai!", call="hinglish")
+    said = "".join(data["delta"] for data in results(events, "text"))
+    assert said.strip() == "Theek hai!"
+    assert [message["text"].strip() for message in await talk.history()] == [
+        "theek hai",
+        "Theek hai!",
+    ]
+
+
+async def test_long_replies_arrive_whole_and_in_order(talk):
+    reply = " ".join(f"word{number}" for number in range(60))
+    events = await talk("hello", reply)
+    assert "".join(data["delta"] for data in results(events, "text")).strip() == reply
+
+
 async def test_order_only_after_a_yes(talk):
     """The model tries to order in the same turn as the preview, then after a change request."""
     events = await talk(

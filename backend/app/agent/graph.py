@@ -1,6 +1,8 @@
 """Genie as a LangGraph loop: the model picks tools, code checks consent and runs them."""
 
 import logging
+import re
+from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Any
 
@@ -12,7 +14,9 @@ from langchain_core.messages import (
     SystemMessage,
     ToolCall,
     ToolMessage,
+    message_chunk_to_message,
 )
+from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, MessagesState, StateGraph
@@ -24,6 +28,15 @@ from app.agent.events import result_events, summarize
 
 log = logging.getLogger(__name__)
 MAX_MESSAGES = 60
+# Now and then the model writes its private thoughts as the reply: "The user said okay, so...".
+# The start of each reply is held back until it is long enough to tell.
+THOUGHTS = re.compile(
+    r"\bthe (user|assistant|developer|final answer|task is)\b"
+    r"|\bspeech recognition\b|\btool calls?\b",
+    re.I,
+)
+HELD_LETTERS = 80
+TRIES = 3
 TURNS_WITH_FULL_RESULTS = 3
 
 
@@ -34,6 +47,7 @@ class TurnContext:
     mcp: ClientSession  # connected as the signed-in user
     tools: list[BaseTool]
     prompt: str
+    reminder: str  # the language to answer in
 
 
 def shorten(messages: list[AnyMessage]) -> list[AnyMessage]:
@@ -77,11 +91,41 @@ def check_consent(call: ToolCall, messages: list[AnyMessage]) -> tuple[dict[str,
     return args, None
 
 
+async def stream_reply(
+    model: Runnable, messages: list[AnyMessage], check: bool
+) -> AIMessage | None:
+    """Send the reply to the user as it is written. None if it is the model's thoughts."""
+    emit = get_stream_writer()
+    reply, held, open_ = None, "", False
+    async with aclosing(model.astream(messages)) as chunks:
+        async for chunk in chunks:
+            reply = chunk if reply is None else reply + chunk
+            held += chunk.text
+            if check and not open_ and THOUGHTS.search(held):
+                return None
+            open_ = open_ or len(held) >= HELD_LETTERS
+            if open_ and held:
+                emit(("text", {"delta": held}))
+                held = ""
+    if held:
+        emit(("text", {"delta": held}))
+    return message_chunk_to_message(reply)
+
+
 def build_graph(model: BaseChatModel, checkpointer):
     async def think(state: MessagesState, runtime: Runtime[TurnContext]) -> dict:
         context = runtime.context
-        messages = [SystemMessage(context.prompt), *shorten(state["messages"])]
-        return {"messages": [await model.bind_tools(context.tools).ainvoke(messages)]}
+        messages = [
+            SystemMessage(context.prompt),
+            *shorten(state["messages"]),
+            SystemMessage(context.reminder),
+        ]
+        with_tools = model.bind_tools(context.tools)
+        for left in reversed(range(TRIES)):
+            if reply := await stream_reply(with_tools, messages, check=left > 0):
+                break
+            log.warning("The model wrote its thoughts as a reply, so it is asked again")
+        return {"messages": [reply]}
 
     async def act(state: MessagesState, runtime: Runtime[TurnContext]) -> dict:
         """Run tool calls one at a time, since a cart change must finish before a preview."""
