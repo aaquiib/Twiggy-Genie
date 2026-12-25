@@ -271,23 +271,22 @@
   }
 }
 
-/* On a call, the ring around Genie grows with the user's voice and pulses with Genie's own. */
-@utility call-face {
-  flex: none;
-  border-radius: 999px;
-  box-shadow: 0 0 0 calc(3px + var(--voice-level, 0) * 14px) var(--color-turmeric);
+/* A phone held sideways. */
+@custom-variant short (@media (max-height: 480px));
+
+/* On a call, the ring around the microphone grows with the user's voice. */
+@utility voice-ring {
+  box-shadow: 0 0 0 calc(var(--voice-level, 0) * 16px) var(--color-turmeric);
   transition: box-shadow 80ms linear;
 }
 
-@utility call-face-talking {
-  animation: call-talking 0.9s ease-in-out infinite alternate;
+/* Genie bobs while talking. */
+@utility call-talking {
+  animation: call-talking 0.28s ease-in-out infinite alternate;
 }
 
 @keyframes call-talking {
-  from {
-    box-shadow: 0 0 0 3px var(--color-turmeric);
-  }
   to {
-    box-shadow: 0 0 0 10px color-mix(in srgb, var(--color-turmeric) 55%, transparent);
+    translate: -50% -2.5%;
   }
 }

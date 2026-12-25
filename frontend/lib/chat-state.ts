@@ -35,12 +35,15 @@ export interface ChatState {
   previewsValidFrom: number;
   /** Calls that ended, and how many messages there were at that time. */
   calls: { after: number; seconds: number }[];
+  /** How many messages there were when the newest call began. */
+  callFrom: number;
 }
 
 export type ChatAction =
   | { type: "reset" }
   | { type: "loaded"; history: HistoryMessage[] }
   | { type: "sent"; text: string; onCall: boolean }
+  | { type: "call_started" }
   | { type: "call_ended"; seconds: number }
   | { type: "event"; event: ChatEvent }
   | { type: "ended"; status: "done" | "stopped" | "failed"; error: string | null }
@@ -48,7 +51,7 @@ export type ChatAction =
   | { type: "order_updated"; order: Order }
   | { type: "address_changed" };
 
-export const emptyChat: ChatState = { messages: [], orders: {}, previewsValidFrom: 0, calls: [] };
+export const emptyChat: ChatState = { messages: [], orders: {}, previewsValidFrom: 0, calls: [], callFrom: 0 };
 
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
@@ -65,6 +68,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
           { ...newReply(), status: "streaming" },
         ],
       };
+    case "call_started":
+      return { ...state, callFrom: state.messages.length };
     case "call_ended":
       return {
         ...state,
@@ -177,6 +182,33 @@ function keepOrder(state: ChatState, order: Order): ChatState {
   const known = state.orders[order.order_id];
   if (known && known.history.length > order.history.length) return state;
   return { ...state, orders: { ...state.orders, [order.order_id]: order } };
+}
+
+/** The last thing the user said on this call, and Genie's answer. Both are missing at first. */
+export function lastTurnOnCall({ messages, callFrom }: ChatState) {
+  const said = messages.findLastIndex((message) => message.role === "user");
+  if (said < callFrom) return {};
+  const reply = messages[said + 1];
+  return {
+    said: messages[said] as UserMessage,
+    reply: reply?.role === "assistant" ? reply : undefined,
+  };
+}
+
+/**
+ * A call has done its job once an order was placed on it. If the user says more after that, the
+ * call goes on until Genie's answer is not a question.
+ */
+export function callIsDone({ messages, callFrom }: ChatState): boolean {
+  const last = messages.at(-1);
+  if (last?.role !== "assistant" || last.status !== "done") return false;
+  const thisCall = messages.slice(callFrom);
+  const ordered = thisCall.filter(
+    (message) =>
+      message.role === "assistant" &&
+      message.tools.some(({ name, status }) => name === "place_order" && status === "ok"),
+  );
+  return ordered.includes(last) || (ordered.length > 0 && !last.text.includes("?"));
 }
 
 export type PreviewState = "active" | "answered" | "changed";

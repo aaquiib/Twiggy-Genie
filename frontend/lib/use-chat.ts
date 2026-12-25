@@ -151,6 +151,7 @@ export function useChat({ onCart, refreshCart }: Options) {
     setCall: useCallback((language: CallLanguage | null) => {
       call.current = language;
     }, []),
+    callStarted: () => dispatch({ type: "call_started" }),
     callEnded: (seconds: number) => dispatch({ type: "call_ended", seconds }),
     addressChanged: () => dispatch({ type: "address_changed" }),
   };

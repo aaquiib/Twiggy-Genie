@@ -13,8 +13,6 @@ interface Props {
   language: VoiceLanguage;
   onSend: (text: string) => void;
   onStop: () => void;
-  /** Missing if this browser cannot make calls. */
-  onCall?: () => void;
 }
 
 export function Composer({
@@ -23,7 +21,6 @@ export function Composer({
   language,
   onSend,
   onStop,
-  onCall,
 }: Props) {
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
@@ -99,18 +96,6 @@ export function Composer({
             }`}
           >
             <Icon name="mic" />
-          </button>
-        )}
-        {onCall && (
-          <button
-            type="button"
-            aria-label="Call Genie"
-            title="Call Genie"
-            disabled={disabled}
-            onClick={onCall}
-            className="btn size-11 shrink-0 bg-leaf px-0 text-white"
-          >
-            <Icon name="phone" />
           </button>
         )}
         {streaming ? (

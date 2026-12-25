@@ -43,6 +43,7 @@ interface Options {
   /** Genie is working on a reply, so silence does not mean the user left. */
   busy: boolean;
   onText: (text: string) => void;
+  onStart: () => void;
   onEnd: () => void;
   /** How loud the user is, from 0 to 1, many times a second. */
   onLevel: (level: number) => void;
@@ -94,6 +95,7 @@ export function useCall(options: Options) {
     }
     if (signal.aborted) return;
     connected = true;
+    latest.current.onStart();
     setPhase("listening");
     const greeting = startSpeaking();
     greeting.add(GREETINGS[chosen]);

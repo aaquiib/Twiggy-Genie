@@ -49,9 +49,9 @@ export function EmptyChat() {
             <Spices className="absolute bottom-[8cqh] left-[9%] w-[min(38cqw,58cqh)]! animate-none max-sm:hidden" />
 
             <div className="absolute top-[16cqh] left-4 w-[56%] rounded-[20px] rounded-br-sm border-[3px] border-ink bg-white px-4 py-3 sm:left-[6%] sm:w-fit sm:max-w-[54%] sm:px-5 sm:py-4">
-              <h1 className="text-2xl font-extrabold [font-stretch:90%] sm:text-4xl">
+              <h2 className="text-2xl font-extrabold [font-stretch:90%] sm:text-4xl">
                 {chosen ? "Samajh gaya!" : greeting}
-              </h1>
+              </h2>
               <p className="mt-1.5 min-h-6 text-sm leading-snug text-ink-soft sm:text-base">
                 {profile && (
                   <>

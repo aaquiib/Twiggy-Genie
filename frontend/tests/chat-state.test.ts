@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  callIsDone,
   chatReducer,
   emptyChat,
   keyOf,
+  lastTurnOnCall,
   previewState,
   type AssistantMessage,
   type ChatAction,
@@ -107,4 +109,38 @@ test("shows each order once, under the newest reply, and never goes back in time
   const later = run([ended, { type: "sent", text: "hi", onCall: false }, ended], state);
   const found = run([{ type: "order_found", order: order("PLACED") }], later);
   assert.deepEqual(reply(found, 3).orderIds, ["order-1"]);
+});
+
+test("a call is done after its order, unless Genie then asks something", () => {
+  const turn = (onCall: boolean, text: string, tool?: string, ok = true): ChatAction[] => [
+    { type: "sent", text: "haan", onCall },
+    ...(tool
+      ? [
+          event({ type: "tool_start", data: { id: tool, name: tool, args: {} } }),
+          event({ type: "tool_end", data: { id: tool, name: tool, ok, summary: "" } }),
+        ]
+      : []),
+    event({ type: "text", data: { delta: text } }),
+    ended,
+  ];
+  const placed = run(turn(true, "Order placed. Bye!", "place_order"));
+  assert.ok(callIsDone(placed));
+  assert.ok(!callIsDone(run(turn(true, "Order placed.", "place_order").slice(0, -1)))); // still writing
+  assert.ok(!callIsDone(run(turn(true, "Shall I order?", "preview_order"))));
+  assert.ok(!callIsDone(run(turn(true, "I need a yes first.", "place_order", false))));
+
+  assert.ok(!callIsDone(run(turn(true, "Cancel it?"), placed)));
+  assert.ok(callIsDone(run(turn(true, "Cancelled. Bye!", "cancel_order"), placed)));
+
+  // An order from an earlier call, or a typed one, does not end this call.
+  const later = run([{ type: "call_ended", seconds: 60 }, { type: "call_started" }], placed);
+  assert.deepEqual(lastTurnOnCall(later), {});
+  assert.ok(!callIsDone(later));
+  assert.ok(!callIsDone(run(turn(true, "Two options for you."), later)));
+  const typed = run([...turn(false, "Order placed.", "place_order"), { type: "call_started" }]);
+  assert.ok(!callIsDone(typed));
+  const options = run(turn(true, "Two options for you."), typed);
+  assert.ok(!callIsDone(options));
+  assert.equal(lastTurnOnCall(options).said?.text, "haan");
+  assert.equal(lastTurnOnCall(options).reply?.text, "Two options for you.");
 });
