@@ -31,9 +31,9 @@ export function VoiceOptions({ language, onLanguage, readAloud, onReadAloud }: P
         </button>
       ) : (
         <fieldset className="flex items-center">
-          <legend className="sr-only">Voice language</legend>
+          <legend className="sr-only">Microphone language</legend>
           <span aria-hidden="true" className="mr-1 text-ink-soft">
-            Voice
+            Mic
           </span>
           {LANGUAGES.map(({ value, label, name }) => (
             <label

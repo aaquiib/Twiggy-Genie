@@ -2,7 +2,7 @@
 
 import { getToken, signOut } from "./session";
 import { readEvents } from "./sse";
-import type { Cart, ChatEvent, HistoryMessage, Order, Profile, ProfileIn } from "./types";
+import type { CallLanguage, Cart, ChatEvent, HistoryMessage, Order, Profile, ProfileIn } from "./types";
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
@@ -19,21 +19,24 @@ export class ApiError extends Error {
 interface Options {
   method?: "GET" | "POST" | "PUT";
   body?: unknown;
+  /** Raw sound to send instead of JSON. */
+  sound?: Int16Array<ArrayBuffer>;
   signal?: AbortSignal;
 }
 
-async function request(path: string, { method = "GET", body, signal }: Options = {}) {
+async function request(path: string, { method = "GET", body, sound, signal }: Options = {}) {
   const token = getToken();
   const headers = new Headers();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (body !== undefined) headers.set("Content-Type", "application/json");
+  if (sound) headers.set("Content-Type", "application/octet-stream");
 
   let response: Response;
   try {
     response = await fetch(API_URL + path, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: sound ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal,
     });
   } catch (error) {
@@ -108,15 +111,23 @@ export const api = {
     if (!response.body) throw new ApiError(502, "VOICE_FAILED", "No sound arrived.");
     return response.body;
   },
+  /** Write down what was said. The text is empty if there were no words in the sound. */
+  hear: (sound: Int16Array<ArrayBuffer>, language: CallLanguage, signal: AbortSignal) =>
+    json<{ text: string }>(`/api/voice/hear?language=${language}`, {
+      method: "POST",
+      sound,
+      signal,
+    }),
 
   getChat: (conversationId: string, signal?: AbortSignal) =>
     json<{ messages: HistoryMessage[] }>(`/api/chat/${conversationId}`, { signal }),
   async *sendChat(
     message: string,
     conversationId: string | null,
+    call: CallLanguage | null,
     signal: AbortSignal,
   ): AsyncGenerator<ChatEvent> {
-    const body = { message, conversation_id: conversationId };
+    const body = { message, conversation_id: conversationId, call };
     for await (const { event, data } of events("/api/chat", { method: "POST", body, signal })) {
       yield { type: event, data: JSON.parse(data) } as ChatEvent;
     }

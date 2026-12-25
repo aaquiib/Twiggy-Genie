@@ -5,7 +5,7 @@ import { api, ApiError } from "./api";
 import { chatReducer, emptyChat } from "./chat-state";
 import { isFinished } from "./format";
 import { getConversationId, setConversationId } from "./session";
-import type { Cart, Order } from "./types";
+import type { CallLanguage, Cart, Order } from "./types";
 import { stopSpeaking } from "./speech";
 
 const DROPPED = "The connection dropped. Check your cart and orders before you try again.";
@@ -32,6 +32,8 @@ export function useChat({ onCart, refreshCart }: Options) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const currentRun = useRef<AbortController | null>(null);
+  const call = useRef<CallLanguage | null>(null);
+  const finished = useRef<Promise<void>>(Promise.resolve());
 
   const findActiveOrders = useCallback(async (signal?: AbortSignal) => {
     const orders = await api.listOrders(signal).catch(() => []);
@@ -68,17 +70,29 @@ export function useChat({ onCart, refreshCart }: Options) {
 
   useEffect(() => () => currentRun.current?.abort(), []); // on logout
 
-  async function send(text: string) {
-    if (currentRun.current || loading) return;
+  /** Send a message. It waits its turn unless it may interrupt the reply being written. */
+  async function send(text: string, { interrupt = false } = {}) {
+    if (loading) return;
+    if (currentRun.current && interrupt) {
+      currentRun.current.abort();
+      await finished.current;
+    }
+    if (currentRun.current) return;
+    finished.current = reply(text);
+    await finished.current;
+  }
+
+  async function reply(text: string) {
     const run = new AbortController();
     currentRun.current = run;
     stopSpeaking();
-    dispatch({ type: "sent", text });
+    dispatch({ type: "sent", text, onCall: call.current !== null });
 
     let complete = false;
     let error: string | null = null;
     try {
-      for await (const event of api.sendChat(text, getConversationId(), run.signal)) {
+      const events = api.sendChat(text, getConversationId(), call.current, run.signal);
+      for await (const event of events) {
         if (run.signal.aborted) break;
         if (event.type === "conversation") setConversationId(event.data.conversation_id);
         else if (event.type === "cart") onCart(event.data);
@@ -133,6 +147,11 @@ export function useChat({ onCart, refreshCart }: Options) {
       setLoadAttempt((attempt) => attempt + 1);
     },
     updateOrder: useCallback((order: Order) => dispatch({ type: "order_updated", order }), []),
+    /** Messages sent during a call get short answers in its language. */
+    setCall: useCallback((language: CallLanguage | null) => {
+      call.current = language;
+    }, []),
+    callEnded: (seconds: number) => dispatch({ type: "call_ended", seconds }),
     addressChanged: () => dispatch({ type: "address_changed" }),
   };
 }

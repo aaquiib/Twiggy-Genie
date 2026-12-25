@@ -49,7 +49,7 @@ const order = (...statuses: OrderStatus[]): Order => ({
 
 test("builds a reply from streamed text and tool calls", () => {
   const state = run([
-    { type: "sent", text: "dosa" },
+    { type: "sent", text: "dosa", onCall: false },
     event({ type: "text", data: { delta: "Let me " } }),
     event({ type: "text", data: { delta: "look." } }),
     event({ type: "tool_start", data: { id: "1", name: "add_to_cart", args: { dish_id: "D1" } } }),
@@ -70,9 +70,9 @@ test("joins saved replies that follow each other", () => {
     {
       type: "loaded",
       history: [
-        { role: "user", text: "hi" },
-        { role: "assistant", text: "One." },
-        { role: "assistant", text: "Two." },
+        { role: "user", text: "hi", on_call: false },
+        { role: "assistant", text: "One.", on_call: false },
+        { role: "assistant", text: "Two.", on_call: false },
       ],
     },
   ]);
@@ -81,22 +81,22 @@ test("joins saved replies that follow each other", () => {
 });
 
 test("a preview can be confirmed only while it is newest and matches the cart", () => {
-  const shown = run([{ type: "sent", text: "order" }, event({ type: "preview", data: preview }), ended]);
+  const shown = run([{ type: "sent", text: "order", onCall: false }, event({ type: "preview", data: preview }), ended]);
   const check = (state: ChatState, now: Cart) => previewState(state, 1, preview, keyOf(now));
 
   assert.equal(check(shown, cart(1)), "active");
   assert.equal(check(shown, cart(2)), "changed");
   assert.equal(check(run([{ type: "address_changed" }], shown), cart(1)), "changed");
-  assert.equal(check(run([{ type: "sent", text: "Not yet" }], shown), cart(1)), "answered");
+  assert.equal(check(run([{ type: "sent", text: "Not yet", onCall: false }], shown), cart(1)), "answered");
 });
 
 test("shows each order once, under the newest reply, and never goes back in time", () => {
   const state = run([
-    { type: "sent", text: "yes" },
+    { type: "sent", text: "yes", onCall: false },
     event({ type: "order", data: order("PLACED") }),
     ended,
     { type: "order_updated", order: order("PLACED", "ACCEPTED") },
-    { type: "sent", text: "where is it?" },
+    { type: "sent", text: "where is it?", onCall: false },
     event({ type: "order", data: order("PLACED") }),
   ]);
   assert.deepEqual(reply(state, 1).orderIds, []);
@@ -104,7 +104,7 @@ test("shows each order once, under the newest reply, and never goes back in time
   assert.equal(state.orders["order-1"].status, "ACCEPTED");
 
   // Finding the order again after a dropped connection must not move its card.
-  const later = run([ended, { type: "sent", text: "hi" }, ended], state);
+  const later = run([ended, { type: "sent", text: "hi", onCall: false }, ended], state);
   const found = run([{ type: "order_found", order: order("PLACED") }], later);
   assert.deepEqual(reply(found, 3).orderIds, ["order-1"]);
 });

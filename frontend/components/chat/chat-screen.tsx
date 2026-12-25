@@ -1,45 +1,59 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GenieFace } from "@/components/art/genie";
 import { CartPanel } from "@/components/cart/cart-panel";
 import { CartSheet } from "@/components/cart/cart-sheet";
 import { Icon } from "@/components/icon";
 import { Notice } from "@/components/notice";
 import { useShop } from "@/components/shop-provider";
+import type { Message } from "@/lib/chat-state";
 import { usePreference } from "@/lib/use-preference";
-import { speak, stopSpeaking } from "@/lib/speech";
+import { stopSpeaking } from "@/lib/speech";
+import { useReplyVoice } from "@/lib/use-reply-voice";
+import { canCall, useCall } from "@/lib/use-call";
 import type { VoiceLanguage } from "@/lib/use-voice";
-import { Composer, type ComposerHandle } from "./composer";
+import { callLength, CallPanel } from "./call-panel";
+import { Composer } from "./composer";
 import { EmptyChat } from "./empty-chat";
 import { Reply } from "./reply";
 import { VoiceOptions } from "./voice-options";
 
 export function ChatScreen() {
   const { chat } = useShop();
-  const { messages } = chat.state;
+  const { state } = chat;
+  const { messages } = state;
   const [language, setLanguage] = usePreference<VoiceLanguage>("voice-language", "en-IN");
-  const [readAloud, setReadAloud] = usePreference<"on" | "off" | "unset">("read-aloud", "unset");
+  const [readAloud, setReadAloud] = usePreference<"on" | "off">("read-aloud", "off");
   const { scroller, content } = useStickToBottom(messages.length);
 
   const empty = !chat.loading && messages.length === 0 && !chat.loadError;
   const last = messages.at(-1);
   const finishedText = last?.role === "assistant" && last.status === "done" ? last.text : "";
 
-  // Once the reply to a spoken message is read out, the microphone opens for the next one.
-  const composer = useRef<ComposerHandle>(null);
-  const spoken = useRef(false);
-  // Read a reply only when it finishes streaming here, not when an old chat loads.
-  const wasStreaming = useRef(false);
+  const dock = useRef<HTMLDivElement>(null);
+  const { setCall } = chat;
+  const [seconds, setSeconds] = useState(0);
+  const call = useCall({
+    busy: chat.streaming,
+    onText: (text) => void chat.send(continued(messages, text), { interrupt: true }),
+    onEnd: () => chat.callEnded(seconds),
+    onLevel: (level) => dock.current?.style.setProperty("--voice-level", level.toFixed(2)),
+  });
+  const [callable] = useState(canCall);
+  const callLanguage = call.active ? call.language : null;
+  useEffect(() => setCall(callLanguage), [setCall, callLanguage]);
+  const connected = call.active && call.phase !== "connecting";
   useEffect(() => {
-    if (wasStreaming.current && finishedText && readAloud === "on") {
-      void speak(finishedText, language).then((heardAll) => {
-        if (heardAll && spoken.current) composer.current?.listen();
-      });
-    }
-    wasStreaming.current = chat.streaming;
-  }, [chat.streaming, finishedText, readAloud, language]);
-  useEffect(() => stopSpeaking, []);
+    if (!connected) return;
+    const timer = setInterval(() => setSeconds((passed) => passed + 1), 1000);
+    return () => {
+      clearInterval(timer);
+      setSeconds(0);
+    };
+  }, [connected]);
+
+  useReplyVoice(messages, call.active || readAloud === "on");
 
   return (
     <main className="flex min-h-0 flex-1">
@@ -85,6 +99,12 @@ export function ChatScreen() {
                       </span>
                       {message.role === "user" ? (
                         <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-turmeric px-4 py-2 whitespace-pre-wrap wrap-anywhere">
+                          {message.onCall && (
+                            <>
+                              <Icon name="phone" className="mr-1.5 inline size-3.5" />
+                              <span className="sr-only">On a call: </span>
+                            </>
+                          )}
                           {message.text}
                         </p>
                       ) : (
@@ -95,6 +115,11 @@ export function ChatScreen() {
                           </div>
                         </div>
                       )}
+                      {state.calls
+                        .filter(({ after }) => after === index + 1)
+                        .map(({ seconds }, number) => (
+                          <CallEnded key={number} seconds={seconds} />
+                        ))}
                     </li>
                   ))}
                 </ol>
@@ -105,35 +130,48 @@ export function ChatScreen() {
 
         {/* Announce whole replies. Streaming text would be read out in fragments. */}
         <p aria-live="polite" className="sr-only">
-          {chat.streaming ? "Genie is replying" : finishedText.replaceAll("**", "")}
+          {/* On a call, Genie is heard already. */}
+          {call.active ? "" : chat.streaming ? "Genie is replying" : finishedText.replaceAll("**", "")}
         </p>
 
         <CartSheet />
-        <div className="shrink-0 border-t border-line bg-white py-2">
-          <div className="mx-auto max-w-2xl space-y-1 px-4">
-            <Composer
-              ref={composer}
-              streaming={chat.streaming}
-              disabled={chat.loading}
-              language={language}
-              onSend={(text, bySpeech) => {
-                spoken.current = bySpeech;
-                void chat.send(text);
-              }}
-              onStop={chat.stop}
-              // Whoever talks to Genie expects an answer aloud, unless they chose otherwise.
-              onMicrophone={() => readAloud === "unset" && setReadAloud("on")}
+        <div ref={dock} className="shrink-0">
+          {call.phase !== "off" && (
+            <CallPanel
+              call={call}
+              seconds={seconds}
+              thinking={chat.streaming}
+              fresh={!messages.some((message) => message.role === "user" && message.onCall)}
             />
-            <VoiceOptions
-              language={language}
-              onLanguage={setLanguage}
-              readAloud={readAloud === "on"}
-              onReadAloud={(on) => {
-                if (!on) stopSpeaking();
-                setReadAloud(on ? "on" : "off");
-              }}
-            />
-          </div>
+          )}
+          {call.problem && (
+            <p role="alert" className="mx-auto max-w-2xl px-4 pt-2 text-chilli">
+              {call.problem}
+            </p>
+          )}
+          {call.phase === "off" && (
+            <div className="border-t border-line bg-white py-2">
+              <div className="mx-auto max-w-2xl space-y-1 px-4">
+                <Composer
+                  streaming={chat.streaming}
+                  disabled={chat.loading}
+                  language={language}
+                  onSend={(text) => void chat.send(text)}
+                  onStop={chat.stop}
+                  onCall={callable ? call.choose : undefined}
+                />
+                <VoiceOptions
+                  language={language}
+                  onLanguage={setLanguage}
+                  readAloud={readAloud === "on"}
+                  onReadAloud={(on) => {
+                    if (!on) stopSpeaking();
+                    setReadAloud(on ? "on" : "off");
+                  }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -148,6 +186,27 @@ export function ChatScreen() {
       </aside>
     </main>
   );
+}
+
+function CallEnded({ seconds }: { seconds: number }) {
+  return (
+    <p className="mx-auto mt-6 flex w-fit items-center gap-2 rounded-full bg-ink/10 px-3 py-1 text-sm font-semibold">
+      <Icon name="phone" className="size-4" />
+      Call with Genie, {callLength(seconds)}
+    </p>
+  );
+}
+
+/** Someone who pauses halfway goes on before Genie has begun to answer: join the two parts. */
+function continued(messages: Message[], text: string): string {
+  const [asked, reply] = messages.slice(-2);
+  const unanswered =
+    asked?.role === "user" &&
+    reply?.role === "assistant" &&
+    reply.status === "streaming" &&
+    !reply.text &&
+    reply.tools.length === 0;
+  return unanswered ? `${asked.text} ${text}`.slice(0, 1000) : text;
 }
 
 /** Keep the newest text in view, unless the user has scrolled up to read. */

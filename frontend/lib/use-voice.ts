@@ -34,51 +34,40 @@ const LISTEN_ERRORS: Record<string, string> = {
   "audio-capture": "No microphone was found.",
 };
 
-interface Dictation {
-  language: VoiceLanguage;
-  /** Everything heard so far, again and again while the user speaks. */
-  onHeard: (text: string) => void;
-  /** The user paused or pressed the button, and this is what they said. */
-  onDone: (text: string) => void;
-}
-
-/** Speech to text, one message at a time. The browser notices when the user stops speaking. */
-export function useDictation({ language, onHeard, onDone }: Dictation) {
+/**
+ * Types what the user says. onHeard gets everything heard so far, again and again while they
+ * speak. The browser notices when they stop.
+ */
+export function useDictation(language: VoiceLanguage, onHeard: (text: string) => void) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const recognition = useRef<Recognition | null>(null);
 
-  // Recognition outlives renders, so its events must reach the newest callbacks.
-  const callbacks = useRef({ onHeard, onDone });
+  // Recognition outlives renders, so its events must reach the newest callback.
+  const latest = useRef(onHeard);
   useEffect(() => {
-    callbacks.current = { onHeard, onDone };
+    latest.current = onHeard;
   });
   useEffect(() => () => recognition.current?.abort(), []);
 
-  /** Quiet: the user did not press anything, so do not complain if they say nothing. */
-  function start({ quiet = false } = {}) {
+  function start() {
     const Recognizer = recognitionClass();
     if (!Recognizer || recognition.current) return;
     const session = new Recognizer();
-    let heard = "";
-    let failed = false;
     session.lang = language;
     session.interimResults = true;
     session.onresult = ({ results }) => {
       if (recognition.current !== session) return;
-      heard = Array.from(results, (result) => result[0].transcript).join("");
-      callbacks.current.onHeard(heard);
+      latest.current(Array.from(results, (result) => result[0].transcript).join(""));
     };
     session.onerror = (event) => {
-      failed = true;
-      if (quiet || event.error === "aborted") return;
+      if (event.error === "aborted") return;
       setError(LISTEN_ERRORS[event.error] ?? "Voice input stopped working. Try again.");
     };
     session.onend = () => {
       if (recognition.current !== session) return; // cancelled
       recognition.current = null;
       setListening(false);
-      if (heard.trim() && !failed) callbacks.current.onDone(heard);
     };
     recognition.current = session;
     setError(null);

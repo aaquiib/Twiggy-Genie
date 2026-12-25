@@ -13,6 +13,7 @@ export interface ToolCall {
 export interface UserMessage {
   role: "user";
   text: string;
+  onCall: boolean;
 }
 
 export interface AssistantMessage {
@@ -32,19 +33,22 @@ export interface ChatState {
   orders: Record<string, Order>;
   /** Changing the address makes earlier previews invalid, so it hides their buttons. */
   previewsValidFrom: number;
+  /** Calls that ended, and how many messages there were at that time. */
+  calls: { after: number; seconds: number }[];
 }
 
 export type ChatAction =
   | { type: "reset" }
   | { type: "loaded"; history: HistoryMessage[] }
-  | { type: "sent"; text: string }
+  | { type: "sent"; text: string; onCall: boolean }
+  | { type: "call_ended"; seconds: number }
   | { type: "event"; event: ChatEvent }
   | { type: "ended"; status: "done" | "stopped" | "failed"; error: string | null }
   | { type: "order_found"; order: Order }
   | { type: "order_updated"; order: Order }
   | { type: "address_changed" };
 
-export const emptyChat: ChatState = { messages: [], orders: {}, previewsValidFrom: 0 };
+export const emptyChat: ChatState = { messages: [], orders: {}, previewsValidFrom: 0, calls: [] };
 
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
@@ -57,9 +61,14 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         ...state,
         messages: [
           ...state.messages,
-          { role: "user", text: action.text },
+          { role: "user", text: action.text, onCall: action.onCall },
           { ...newReply(), status: "streaming" },
         ],
+      };
+    case "call_ended":
+      return {
+        ...state,
+        calls: [...state.calls, { after: state.messages.length, seconds: action.seconds }],
       };
     case "event":
       return applyEvent(state, action.event);
@@ -130,9 +139,9 @@ function newReply(): AssistantMessage {
 /** The server saves each step of a reply separately, so join replies that follow each other. */
 function fromHistory(history: HistoryMessage[]): Message[] {
   const messages: Message[] = [];
-  for (const { role, text } of history) {
+  for (const { role, text, on_call } of history) {
     const last = messages.at(-1);
-    if (role === "user") messages.push({ role, text });
+    if (role === "user") messages.push({ role, text, onCall: on_call });
     else if (last?.role === "assistant") last.text += "\n\n" + text;
     else messages.push({ ...newReply(), text });
   }

@@ -64,9 +64,12 @@ export interface Order {
   can_cancel: boolean;
 }
 
+export type CallLanguage = "english" | "hindi" | "hinglish";
+
 export interface HistoryMessage {
   role: "user" | "assistant";
   text: string;
+  on_call: boolean;
 }
 
 /** Everything POST /api/chat can stream. */

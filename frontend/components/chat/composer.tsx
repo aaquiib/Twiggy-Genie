@@ -1,46 +1,36 @@
 "use client";
 
-import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import { allowSound, stopSpeaking } from "@/lib/speech";
 import { canListen, useDictation, type VoiceLanguage } from "@/lib/use-voice";
 
 const MAX_LENGTH = 1000; // the API's limit
 
-export interface ComposerHandle {
-  /** Open the microphone for the next message. */
-  listen: () => void;
-}
-
 interface Props {
-  ref: Ref<ComposerHandle>;
   streaming: boolean;
   disabled: boolean;
   language: VoiceLanguage;
-  onSend: (text: string, spoken: boolean) => void;
+  onSend: (text: string) => void;
   onStop: () => void;
-  /** The user pressed the microphone to speak. */
-  onMicrophone: () => void;
+  /** Missing if this browser cannot make calls. */
+  onCall?: () => void;
 }
 
 export function Composer({
-  ref,
   streaming,
   disabled,
   language,
   onSend,
   onStop,
-  onMicrophone,
+  onCall,
 }: Props) {
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const typedBefore = useRef("");
-  const withHeard = (heard: string) => (typedBefore.current + heard).slice(0, MAX_LENGTH);
-  const dictation = useDictation({
-    language,
-    onHeard: (heard) => setText(withHeard(heard)),
-    onDone: (heard) => send(withHeard(heard), true),
-  });
+  const dictation = useDictation(language, (heard) =>
+    setText((typedBefore.current + heard).slice(0, MAX_LENGTH)),
+  );
 
   // Grow with the text, up to the max height set in the class name.
   useLayoutEffect(() => {
@@ -49,26 +39,16 @@ export function Composer({
     if (text) box.style.height = `${box.scrollHeight + 2}px`; // 2px for the borders
   }, [text]);
 
-  function send(message: string, spoken = false) {
-    message = message.trim();
+  function send() {
+    const message = text.trim();
     if (!message || streaming || disabled) return;
     dictation.cancel();
     setText("");
-    onSend(message, spoken);
+    onSend(message);
   }
-
-  useImperativeHandle(ref, () => ({
-    listen() {
-      if (text) return; // the user started typing instead
-      typedBefore.current = "";
-      dictation.start({ quiet: true });
-    },
-  }));
 
   function toggleDictation() {
     if (dictation.listening) return dictation.stop();
-    onMicrophone();
-    allowSound();
     stopSpeaking(); // or the microphone would hear the reply being read
     typedBefore.current = text && `${text.trimEnd()} `;
     dictation.start();
@@ -80,7 +60,7 @@ export function Composer({
       onSubmit={(event) => {
         event.preventDefault();
         allowSound();
-        send(text);
+        send();
       }}
     >
       <div className="flex items-end gap-2">
@@ -91,7 +71,7 @@ export function Composer({
             rows={1}
             maxLength={MAX_LENGTH}
             value={text}
-            placeholder={dictation.listening ? "Listening… pause to send" : "Tell Genie what to find"}
+            placeholder={dictation.listening ? "Listening…" : "Ask Genie"}
             onChange={(event) => {
               dictation.cancel(); // typing takes over from the microphone
               setText(event.target.value);
@@ -101,7 +81,7 @@ export function Composer({
               if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
               event.preventDefault();
               allowSound();
-              send(text);
+              send();
             }}
             className="field block max-h-36 resize-none text-lg leading-snug"
           />
@@ -109,8 +89,9 @@ export function Composer({
         {canListen() && (
           <button
             type="button"
-            aria-label={dictation.listening ? "Send what I said" : "Speak your message"}
+            aria-label={dictation.listening ? "Stop typing by voice" : "Type by voice"}
             disabled={disabled}
+            title="Type by voice"
             aria-pressed={dictation.listening}
             onClick={toggleDictation}
             className={`btn size-11 shrink-0 px-0 ${
@@ -118,6 +99,18 @@ export function Composer({
             }`}
           >
             <Icon name="mic" />
+          </button>
+        )}
+        {onCall && (
+          <button
+            type="button"
+            aria-label="Call Genie"
+            title="Call Genie"
+            disabled={disabled}
+            onClick={onCall}
+            className="btn size-11 shrink-0 bg-leaf px-0 text-white"
+          >
+            <Icon name="phone" />
           </button>
         )}
         {streaming ? (
