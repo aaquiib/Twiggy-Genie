@@ -46,7 +46,7 @@ export default function OrdersPage() {
   const past = others.filter(isFinished);
 
   return (
-    <main className="flex-1 overflow-y-auto bg-turmeric-soft">
+    <main className="relative min-h-0 flex-1 overflow-y-auto bg-turmeric-soft">
       <h1 className="sr-only">Your orders</h1>
       {error ? (
         <div className={PAGE}>

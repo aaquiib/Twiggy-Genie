@@ -17,12 +17,12 @@ export function AuthFrame({ children }: { children: React.ReactNode }) {
   }, [token, router]);
 
   return (
-    <div className="min-h-dvh bg-cream lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(26rem,34rem)]">
+    <div className="min-h-dvh bg-cream lg:grid lg:grid-cols-[minmax(0,1fr)_clamp(22rem,28vw,27rem)]">
       <MoodScene focus={focus} />
       <main
         onFocus={(event) => setFocus(focusOf(event.target))}
         onBlur={() => setFocus("none")}
-        className="relative flex flex-col justify-center px-4 py-10 sm:px-10"
+        className="relative flex flex-col justify-center px-4 py-10 sm:px-10 lg:px-5"
       >
         <Backdrop />
         <OrderSlip>{children}</OrderSlip>
@@ -41,7 +41,7 @@ function OrderSlip({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative mx-auto w-full max-w-md">
       <div className="bill-shadow">
-        <div className="bill px-6 pt-12 pb-11 sm:px-9">{children}</div>
+        <div className="bill px-6 pt-12 pb-11 sm:px-9 lg:px-6">{children}</div>
       </div>
       <svg
         viewBox="0 0 120 56"

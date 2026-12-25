@@ -36,7 +36,8 @@ export function ChatScreen() {
   return (
     <main className="flex min-h-0 flex-1">
       <section aria-label="Chat" className="flex min-w-0 flex-1 flex-col bg-cream">
-        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+        {/* "relative" keeps the screen-reader labels inside, or they would make the page scroll. */}
+        <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
           <div
             ref={content}
             className={empty ? "flex min-h-full flex-col" : "mx-auto max-w-2xl px-4 py-4"}
@@ -121,7 +122,7 @@ export function ChatScreen() {
 
       <aside
         aria-labelledby="cart-title"
-        className="hidden w-80 shrink-0 overflow-y-auto border-l border-line bg-white p-5 lg:block xl:w-96"
+        className="relative hidden w-80 shrink-0 overflow-y-auto border-l border-line bg-white p-5 lg:block xl:w-96"
       >
         <h2 id="cart-title" className="mb-3 text-2xl">
           Your cart

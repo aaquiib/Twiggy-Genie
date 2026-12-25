@@ -65,7 +65,7 @@ export function ProfileFields({ form, onChange }: Props) {
 
       <fieldset>
         <legend className="mb-2 font-display text-xl font-bold">What do you eat?</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(max(11rem,40%),1fr))]">
           {DIETS.map(({ value, label, hint }) => (
             <label
               key={value}
