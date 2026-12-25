@@ -192,7 +192,7 @@ The server is on Render's free plan. After 15 quiet minutes it sleeps, so an upt
 | G1 Streaming with tool trace | Done |
 | G2 Usual orders | Done |
 | G3 Live order tracking | Done |
-| Bonus: voice ordering, hands-free | Done. Press the microphone once and talk; Genie answers aloud and listens again. Speech is recognised by the browser (Chrome, Edge or Safari) and spoken by [Rumik](https://rumik.ai), or by the browser if Rumik is unavailable |
+| Bonus: voice ordering, hands-free | Done. Press the microphone once and talk; Genie answers aloud and listens again. Untick "Read replies aloud" for silent replies. Speech is recognised by the browser (Chrome, Edge or Safari) and spoken by [Rumik](https://rumik.ai), or by the browser if Rumik is unavailable |
 | Bonus: Hinglish | Done |
 | Bonus: suggestions by time of day | Done |
 

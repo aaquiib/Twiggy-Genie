@@ -11,6 +11,8 @@ flowchart LR
     Services --> DB[(Postgres)]
     Genie -- chat memory --> DB
     Genie --> LLM[LLM provider]
+    Web -- a finished reply --> Voice[Voice route]
+    Voice -- text in, sound out --> Rumik[Rumik text to speech]
 ```
 
 REST, MCP and Genie run in one FastAPI process. REST and MCP are thin wrappers around `app/services`, so a rule cannot exist in one and be missing from the other. Genie has no private shortcut: it calls `/mcp` over HTTP like any outside client.
@@ -43,6 +45,10 @@ erDiagram
 
 **Genie's own check.** In Genie, code reads the user's newest message. Only a plain yes to the preview shown just before it unlocks `place_order`. "Yes, but make it two" does not count.
 
+## Voice
+
+Voice is a layer around the chat, not a second way to order. The browser turns speech into text, which goes through the same chat, rules and "yes" check as typing. The finished reply goes to `POST /api/voice`, which streams Rumik's speech back while it is being made. The route keeps the Rumik key on the server and limits use per user and per day. If it fails before the first sound, the browser's own voice reads the reply.
+
 ## Trade-offs
 
 | Decision | Why | Cost |
@@ -53,7 +59,8 @@ erDiagram
 | Consent is checked by a word list | Predictable and testable. An unknown phrase means asking again, which is the safe mistake | Unusual ways of saying yes need a second try |
 | Search filters one city's 500 dishes in Python | Lets the result explain why nothing matched | Would move into SQL for a large catalogue |
 | Only `is_open` blocks orders; opening hours are shown | The dataset names `is_open` as the rule. `ENFORCE_OPEN_HOURS=true` turns hours on | The two can disagree |
-| Rate limits are kept in memory | Simple with one server process | Need a shared store with more than one |
+| Rate limits and the daily voice limit are kept in memory | Simple with one server process | They reset on a restart, and need a shared store with more than one process |
+| The browser listens, Rumik speaks | Rumik has no separate speech-to-text; the browser's is free and shows words as they are spoken | No microphone in Firefox, and the user picks English or Hindi |
 
 ## Known limits
 
