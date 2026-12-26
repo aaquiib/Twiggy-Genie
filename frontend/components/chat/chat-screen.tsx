@@ -19,7 +19,7 @@ import { EmptyChat } from "./empty-chat";
 import { Reply } from "./reply";
 import { VoiceOptions } from "./voice-options";
 
-const GOODBYE_MS = 2000; // time to say "wait" after Genie's goodbye
+const GOODBYE_MS = 1500; // time to say "wait" after Genie's goodbye
 
 export function ChatScreen() {
   const { chat } = useShop();
