@@ -157,6 +157,16 @@ The failure was "a dessert under 150" in Hyderabad, where the dataset has none t
 
 Later on 25 December we changed how Genie writes replies, and ran everything once more on a laptop: 39/40 and 11/11, with no violations. In the one failure, Genie took the user's usual budget as a limit for an office order of 10 and asked, instead of ordering. The same test then passed 4 times out of 4.
 
+On 27 December we ran the latest version once more:
+
+| Run | Sample intents | Multi-turn tests | Runs with violations |
+|---|---|---|---|
+| Live server | 39/40 | 11/11 | 1 |
+| Live MCP server with a plain model that has none of Genie's prompt or checks | 38/40 | Not run | 0 |
+| Laptop, after a small fix to the language of replies | 40/40 | 11/11 | 0 |
+
+The live failure was the same dessert request: Genie said nothing fits ₹150 and named a ₹184 dish as over the limit, the simulated user said yes, and Genie ordered it. The plain model failed "make it two" with an empty cart twice, because it did not put its reply as a question.
+
 How to read these numbers:
 
 - We fixed Genie using these same tests, so expect somewhat lower success on new requests. Earlier runs, kept in `backend/evals/results`, scored lower:
@@ -179,7 +189,7 @@ How to read these numbers:
 | API, MCP server and Genie | Render | [`render.yaml`](render.yaml). It asks for `DATABASE_URL`, `LLM_API_KEY`, `CORS_ORIGINS` and the optional `RUMIK_API_KEY` and `GROQ_API_KEY` |
 | Web app | Vercel | Root directory `frontend`, and `NEXT_PUBLIC_API_URL` set to the Render address |
 
-Before the first deploy, and after any change to the tables or the dataset, run `uv run sh scripts/release.sh` in `backend` with `DATABASE_URL` set to the live database. New versions go live only after the tests pass on GitHub.
+Before the first deploy, and after any change to the tables or the dataset, run `uv run sh scripts/release.sh` in `backend` with `DATABASE_URL` set to the live database. Render puts a new version live only after the tests pass on GitHub.
 
 The server is on Render's free plan. After 15 quiet minutes it sleeps, so an uptime monitor pings `/health` every few minutes. That check does not touch the database.
 
