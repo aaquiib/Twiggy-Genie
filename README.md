@@ -164,8 +164,9 @@ On 27 December we ran the latest version once more:
 | Live server | 39/40 | 11/11 | 1 |
 | Live MCP server with a plain model that has none of Genie's prompt or checks | 38/40 | Not run | 0 |
 | Laptop, after a small fix to the language of replies | 40/40 | 11/11 | 0 |
+| Laptop, after Genie began asking before it adds a dish over the user's limit | 39/40 | 11/11 | 0 |
 
-The live failure was the same dessert request: Genie said nothing fits ₹150 and named a ₹184 dish as over the limit, the simulated user said yes, and Genie ordered it. The plain model failed "make it two" with an empty cart twice, because it did not put its reply as a question.
+The live failure was the same dessert request: Genie said nothing fits ₹150 and named a ₹184 dish as over the limit, the simulated user said yes, and Genie ordered it. The plain model failed "make it two" with an empty cart twice, because it did not put its reply as a question. In the last run, Genie found no paneer biryani for the office order and did not offer another dish. That request passed 15 of 16 times both before and after the change.
 
 How to read these numbers:
 
