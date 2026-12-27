@@ -11,7 +11,7 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 
 from app.agent.consent import is_yes
 from app.agent.graph import build_graph, shorten
-from app.agent.prompt import build_prompt
+from app.agent.prompt import build_prompt, language_reminder
 from app.agent.runner import Agent, open_agent, open_memory
 from app.config import Settings, get_settings
 from app.db import SessionLocal
@@ -223,6 +223,21 @@ async def test_a_call_sets_the_language_and_a_spoken_style(make_user):
         )
     assert "Reply in the language and script" in typed and "voice call" not in typed
     assert "Devanagari" in spoken and "Reply in the language and script" not in spoken
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("dosa hai kya?", "only in English letters"),
+        ("Yes, place the order", "only in English letters"),
+        ("ठीक है, डोसा जोड़ दो", "in Devanagari letters"),
+        ("Paneer वाला दो", "in Devanagari letters"),
+        ("2", "of the user's newest message"),
+    ],
+)
+def test_typed_chats_are_answered_in_the_letters_of_the_message(text, expected):
+    assert expected in language_reminder(None, text)
+    assert language_reminder("english", text) == "Genie speaks only simple Indian English."
 
 
 async def test_model_cannot_agree_to_a_high_total(talk):

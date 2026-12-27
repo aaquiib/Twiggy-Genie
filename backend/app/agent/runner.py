@@ -99,7 +99,7 @@ class Agent:
                     mcp=mcp,
                     tools=await load_mcp_tools(mcp),
                     prompt=prompt,
-                    reminder=language_reminder(call),
+                    reminder=language_reminder(call, text),
                 )
                 async for mode, chunk in self.graph.astream(
                     {"messages": [message]},

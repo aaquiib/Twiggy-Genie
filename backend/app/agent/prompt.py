@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -93,10 +94,17 @@ CALL_LANGUAGES: dict[CallLanguage, str] = {
 }
 
 
-def language_reminder(call: CallLanguage | None) -> str:
+def language_reminder(call: CallLanguage | None, text: str) -> str:
     """Goes next to the newest message: a long chat in another language outweighs the rules."""
     if call:
         return f"Genie speaks only {CALL_LANGUAGES[call]}."
+    if re.search("[\u0900-\u097f]", text):
+        return "Genie replies in Hindi, written in Devanagari letters."
+    if re.search("[A-Za-z]", text):
+        return (
+            "Genie replies only in English letters (a-z), never in Devanagari: in English if the "
+            "newest message is English, and in Hinglish if it has Hindi words."
+        )
     return "Genie replies in the language and letters of the user's newest message."
 
 
