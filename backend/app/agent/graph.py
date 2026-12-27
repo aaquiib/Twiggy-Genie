@@ -23,7 +23,7 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.runtime import Runtime
 from mcp import ClientSession
 
-from app.agent.consent import agreed_preview
+from app.agent.consent import agreed_preview, unasked_price
 from app.agent.events import result_events, summarize
 
 log = logging.getLogger(__name__)
@@ -89,6 +89,12 @@ def check_consent(call: ToolCall, messages: list[AnyMessage]) -> tuple[dict[str,
     if call["name"] == "preview_order" and args.get("acknowledged_total") is not None:
         if agreed_preview(messages) is None:
             args = {key: value for key, value in args.items() if key != "acknowledged_total"}
+    if call["name"] == "add_to_cart" and (over := unasked_price(args.get("dish_id", ""), messages)):
+        price, limit = over
+        return args, (
+            f"NOT_AGREED: ₹{price} is above the ₹{limit} limit and the user has not agreed to it. "
+            "Nothing was added. Offer this dish with its price as a question, and stop."
+        )
     return args, None
 
 
@@ -148,8 +154,10 @@ def build_graph(model: BaseChatModel, checkpointer):
                     ok, data = False, {}
                     text = "TOOL_FAILED: The tool did not answer. Check view_cart before retrying."
             summary = summarize(name, ok, text, data)
-            if refusal:
+            if refusal and name == "place_order":
                 summary = "An order needs your plain yes right after its summary."
+            elif refusal:
+                summary = "This is above your limit, so Genie asks you first."
             emit(("tool_end", {"id": call["id"], "name": name, "ok": ok, "summary": summary}))
             if ok:
                 for event in result_events(name, data):

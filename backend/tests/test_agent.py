@@ -253,6 +253,24 @@ async def test_model_cannot_agree_to_a_high_total(talk):
     assert results(await talk("yes", order, "Placed!"), "order")[0]["total"] == total
 
 
+async def test_a_dish_over_the_limit_is_added_only_after_the_user_agrees(talk):
+    nothing = ("search_restaurants", {"query": "dosa", "max_price": 100})
+    dearer = ("search_restaurants", {"query": "dosa", "max_price": 400, "limit": 20})
+    add = ("add_to_cart", DOSA)
+    events = await talk("a dosa under 100", nothing, dearer, add, "₹343, is that okay?")
+    assert [end["ok"] for end in results(events)] == [True, True, False]
+    assert "above your limit" in results(events)[-1]["summary"] and not results(events, "cart")
+
+    events = await talk("yes", nothing, dearer, add, "Added.")  # the user has heard the price
+    assert results(events, "cart")[0]["total"] == 343
+
+
+async def test_a_dish_within_the_limit_is_added_at_once(talk):
+    search = ("search_restaurants", {"query": "dosa", "max_price": 400, "limit": 20})
+    events = await talk("a dosa under 400", search, ("add_to_cart", DOSA), "Added.")
+    assert results(events, "cart")[0]["total"] == 343
+
+
 async def test_refused_dish_is_reported(talk):
     events = await talk("rava upma", ("add_to_cart", {"dish_id": "D0003"}), "It has gluten.")
     [refusal] = results(events)
