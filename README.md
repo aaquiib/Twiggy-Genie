@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+<img src="docs/logo.png" alt="Twiggy Genie: a robot in a chef's hat rising out of a red lamp-shaped pot" width="640">
+
 Order food from any AI assistant, over MCP.
 
 - **Commerce API:** restaurants, menus, carts, orders and an order-status simulator

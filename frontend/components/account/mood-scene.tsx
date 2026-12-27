@@ -40,9 +40,8 @@ export function MoodScene({ focus }: { focus: Focus }) {
         )}
         {mood === "happy" && <Confetti className="absolute inset-x-0 top-0 h-1/2 w-full" />}
 
-        <div className="absolute top-4 left-4 leading-tight sm:left-6">
-          <Logo />
-          <p className="mt-0.5 font-bold sm:text-lg">Khana, aapke mood ka</p>
+        <div className="absolute top-3 left-3 sm:left-5">
+          <Logo tagline="Khana, aapke mood ka" />
         </div>
         {canPause && (
           <button
