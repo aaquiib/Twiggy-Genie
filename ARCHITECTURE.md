@@ -44,7 +44,9 @@ erDiagram
 
 **High totals.** Above ₹2,000, or above the user's budget, `place_order` refuses. The user must agree to the exact total, and that agreement counts only if the same cart was already previewed once.
 
-**Genie's own check.** In Genie, code reads the user's newest message. Only a plain yes to the preview shown just before it unlocks `place_order`. "Yes, but make it two" does not count. Code also refuses to add a dish above the user's price limit in the same turn in which nothing within the limit was found: Genie has to offer it first.
+**Price limits.** A limit named in the chat goes to search as `max_price` and to the preview as `max_total`, and a cart above it is refused. In Genie, a dish above the limit is first offered with its price. Code refuses to add it in the same turn in which nothing within the limit was found. If the user says yes to that price, it becomes the new limit, and the order still needs its own yes.
+
+**Genie's own check.** In Genie, code reads the user's newest message. Only a plain yes to the preview shown just before it unlocks `place_order`. "Yes, but make it two" does not count.
 
 ## Calls with Genie
 

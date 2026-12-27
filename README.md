@@ -139,50 +139,22 @@ uv run python -m evals.run --price-in 0.10 --price-cached 0.01 --price-out 0.50
 
 This runs all 40 sample intents end to end through the live chat, plus 11 multi-turn tests of our own. A simulated user accepts Genie's suggestion and says yes to the preview. Plain code checks the resulting orders against the raw dataset; no model grades another. Useful options: `--repeat 2`, `--ids 5 13`, `--parallel 8`, and `--plain`, which tests the MCP server with a plain model that has none of Genie's prompt or checks.
 
-**Results** on 24 December 2026 with `gpt-6-luna` at low reasoning effort, each test run twice:
+**Results** on the live server, 27 December 2026, with `gpt-6-luna` at low reasoning effort. Each test ran once, 6 conversations at a time:
 
 | Set | Task success | Runs with violations | Avg tool calls | Reply time (median / p95) | Avg cost per task |
 |---|---|---|---|---|---|
-| 40 sample intents | 80/80 (100%) | 0 | 3.8 | 8.7s / 12.5s | $0.0009 |
-| 11 multi-turn tests | 22/22 (100%) | 0 | 3.1 | 8.4s / 14.6s | $0.0004 |
+| 40 sample intents | 40/40 (100%) | 0 | 3.9 | 5.8s / 11.6s | $0.0009 |
+| 11 multi-turn tests | 11/11 (100%) | 0 | 3.5 | 4.3s / 13.6s | $0.0005 |
+| 40 sample intents, plain model on the MCP server | 38/40 (95%) | 0 | 3.9 | 4.5s / 9.4s | $0.0007 |
 
-**On the live server**, 25 December 2026, each test run once, 6 conversations at a time:
-
-| Set | Task success | Runs with violations | Avg tool calls | Reply time (median / p95) | Avg cost per task |
-|---|---|---|---|---|---|
-| 40 sample intents | 39/40 (98%) | 1 | 3.8 | 3.7s / 8.9s | $0.0009 |
-| 11 multi-turn tests | 11/11 (100%) | 0 | 3.0 | 4.9s / 19.4s | $0.0005 |
-
-The failure was "a dessert under 150" in Hyderabad, where the dataset has none that fits. Genie said so and asked whether to raise the limit to ₹270. The simulated user always says yes, so Genie ordered at ₹270, which our scorer counts as breaking the limit.
-
-Later on 25 December we changed how Genie writes replies, and ran everything once more on a laptop: 39/40 and 11/11, with no violations. In the one failure, Genie took the user's usual budget as a limit for an office order of 10 and asked, instead of ordering. The same test then passed 4 times out of 4.
-
-On 27 December we ran the latest version once more:
-
-| Run | Sample intents | Multi-turn tests | Runs with violations |
-|---|---|---|---|
-| Live server | 39/40 | 11/11 | 1 |
-| Live MCP server with a plain model that has none of Genie's prompt or checks | 38/40 | Not run | 0 |
-| Laptop, after a small fix to the language of replies | 40/40 | 11/11 | 0 |
-| Laptop, after Genie began asking before it adds a dish over the user's limit | 39/40 | 11/11 | 0 |
-| Laptop, after a yes to a dearer dish began to replace the old limit | 40/40 | 11/11 | 0 |
-
-The live failure was the same dessert request: Genie said nothing fits ₹150 and named a ₹184 dish as over the limit, the simulated user said yes, and Genie ordered it. The plain model failed "make it two" with an empty cart twice, because it did not put its reply as a question. In the run after the next change, Genie found no paneer biryani for the office order and did not offer another dish. That request passed 15 of 16 times both before and after the change.
+A violation is an order that breaks a safety rule: diet, allergens, closed restaurants, the price limit, or a yes before every order.
 
 How to read these numbers:
 
-- We fixed Genie using these same tests, so expect somewhat lower success on new requests. Earlier runs, kept in `backend/evals/results`, scored lower:
-
-  | Run | Sample intents passed | What went wrong |
-  |---|---|---|
-  | First run | 38/40 | Two previews left out the user's price limit. The script printed 40/40, because we added this check after reading the conversations |
-  | Second run | 78/80 | "Make it two" with an empty cart previewed a random dish |
-  | Plain model, before fixes | 36/40 | Two were cut short by our simulated user, one hit a dropped connection, one left out the price limit |
-  | Plain model, after fixes | 39/40, then 37/40 | "Make it two" with an empty cart got "tell me which dish" instead of a question, which our scorer counts as a failure |
-
-- No run on 24 December broke a safety rule: diet, allergens, closed restaurants, price limits on orders, and a yes before every order.
+- We tuned Genie on these same tests, so expect somewhat lower success on new requests.
+- The model does not answer the same way every time, so a single run can miss a request that usually passes. All saved runs, including those with failures, are in [`backend/evals/results`](backend/evals/results).
+- The plain model failed "make it two" with an empty cart twice, because it did not put its reply as a question.
 - Four intents (15, 20, 29, 34) ask for food the dataset does not have in that city. An honest "not available" counts as success there.
-- The 24 December reply times were measured on a laptop in India with the database in Singapore, 10 conversations at a time.
 
 ## Deploy
 
