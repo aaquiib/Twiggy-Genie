@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { EmptyPlate, Handi, MoodDish, Spices } from "@/components/art/food";
 import { Genie } from "@/components/art/genie";
 import { Girl } from "@/components/art/girl";
@@ -28,7 +29,7 @@ export function MoodScene({ focus }: { focus: Focus }) {
       {/* Sizes below are in cqw and cqh, so the picture fits any shape of screen. */}
       <div
         data-paused={!playing || undefined}
-        className="relative h-86 overflow-hidden bg-turmeric [container-type:size] data-paused:**:[animation-play-state:paused] sm:h-120 lg:h-auto lg:min-h-0 lg:flex-1"
+        className="relative h-88 overflow-hidden bg-turmeric [container-type:size] data-paused:**:[animation-play-state:paused] sm:h-120 lg:h-auto lg:min-h-0 lg:flex-1"
       >
         <Street className="absolute inset-0 size-full" />
         <Bunting className="absolute top-14 left-1/2 w-full min-w-[640px] -translate-x-1/2 sm:top-16" />
@@ -43,16 +44,26 @@ export function MoodScene({ focus }: { focus: Focus }) {
         <div className="absolute top-3 left-3 sm:left-5">
           <Logo tagline="Khana, aapke mood ka" />
         </div>
-        {canPause && (
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label={playing ? "Pause the animation" : "Play the animation"}
-            className="absolute top-3 right-3 grid size-11 place-items-center rounded-full bg-ink text-white hover:bg-[#24503f]"
+        <div className="absolute top-3 right-3 flex gap-2">
+          <Link
+            href="/guide"
+            className="btn border-2 border-ink bg-white px-3 hover:bg-turmeric-soft"
           >
-            <Icon name={playing ? "pause" : "play"} />
-          </button>
-        )}
+            <Icon name="book" />
+            <span className="max-[359px]:sr-only sm:hidden">Guide</span>
+            <span className="max-sm:hidden">How to use Twiggy Genie</span>
+          </Link>
+          {canPause && (
+            <button
+              type="button"
+              onClick={toggle}
+              aria-label={playing ? "Pause the animation" : "Play the animation"}
+              className="grid size-11 place-items-center rounded-full bg-ink text-white hover:bg-[#24503f]"
+            >
+              <Icon name={playing ? "pause" : "play"} />
+            </button>
+          )}
+        </div>
 
         <div className="pointer-events-none absolute inset-0 [--genie:min(29cqw,34cqh)] [--girl:min(37cqw,43cqh)] [--pot:6cqh]">
           <div className="absolute -bottom-1 left-[5%] w-(--girl) animate-breathe">
@@ -108,7 +119,7 @@ export function MoodScene({ focus }: { focus: Focus }) {
           <p id="mood-title" className="mb-1.5 leading-tight font-semibold">
             Aaj ka mood?
           </p>
-          <div className="flex gap-1.5 sm:gap-2">
+          <div className="flex flex-wrap gap-1.5 sm:gap-2">
             {MOODS.map(({ id, girlLabel }) => (
               <button
                 key={id}

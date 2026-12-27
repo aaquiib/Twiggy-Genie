@@ -10,13 +10,13 @@ Order food from any AI assistant, over MCP.
 
 Diet, allergen, budget and confirmation rules are enforced in the backend, so they hold whichever assistant is connected. See [ARCHITECTURE.md](ARCHITECTURE.md) for how and why.
 
-**Web app:** https://twiggyfrontend.vercel.app
+**Web app:** https://twiggyfrontend.vercel.app, with a [guide for new users](https://twiggyfrontend.vercel.app/guide)
 
 **Live MCP server:** `https://twiggy-genie-frsq.onrender.com/mcp`. An uptime monitor pings it so the free host does not put it to sleep. If it ever is asleep, the first request can take a minute or more.
 
 ## Test logins
 
-For the [web app](https://twiggyfrontend.vercel.app). The password for all three is `twiggy-demo-2026`.
+For the [web app](https://twiggyfrontend.vercel.app). The password for all three is `twiggy-demo-2026`. The login page has a button that logs in with the first one.
 
 | Email | Diet | Allergy | Usual budget | City |
 |---|---|---|---|---|
