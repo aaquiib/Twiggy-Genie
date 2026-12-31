@@ -92,6 +92,14 @@ test("a preview can be confirmed only while it is newest and matches the cart", 
   assert.equal(check(run([{ type: "sent", text: "Not yet", onCall: false }], shown), cart(1)), "answered");
 });
 
+test("a high total shows only a warning until the summary arrives", () => {
+  const sent = { type: "sent", text: "order", onCall: false } as const;
+  const warned = run([sent, event({ type: "warning", data: preview }), ended]);
+  assert.equal(reply(warned).onlyWarning, true);
+  const agreed = run([sent, event({ type: "preview", data: preview }), ended], warned);
+  assert.equal(reply(agreed).onlyWarning, false);
+});
+
 test("shows each order once, under the newest reply, and never goes back in time", () => {
   const state = run([
     { type: "sent", text: "yes", onCall: false },

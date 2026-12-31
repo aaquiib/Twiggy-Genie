@@ -45,13 +45,13 @@ def _checked_cart(cart: Cart, profile: Profile) -> CartOut:
     return cart_out(cart, profile)
 
 
-def _high_total_reason(total: int, profile: Profile) -> str | None:
-    limit = get_settings().reconfirm_above
+def _high_total_reasons(total: int, profile: Profile) -> list[str]:
+    limit, budget, reasons = get_settings().reconfirm_above, profile.default_budget, []
     if total > limit:
-        return f"The total of ₹{total:,} is above ₹{limit:,}."
-    if profile.default_budget and total > profile.default_budget:
-        return f"The total of ₹{total:,} is above your budget of ₹{profile.default_budget:,}."
-    return None
+        reasons.append(f"The total of ₹{total:,} is above ₹{limit:,}.")
+    if budget and total > budget:
+        reasons.append(f"The total of ₹{total:,} is above your budget of ₹{budget:,}.")
+    return reasons
 
 
 async def preview(
@@ -69,9 +69,9 @@ async def preview(
         )
 
     now, cart_hash = _now(), _cart_hash(cart, user.profile)
-    reason = _high_total_reason(cart.total, user.profile)
+    reasons = _high_total_reasons(cart.total, user.profile)
     acknowledged = False
-    if reason and acknowledged_total == cart.total:
+    if reasons and acknowledged_total == cart.total:
         # A second yes only counts if this same cart was already previewed once.
         acknowledged = await session.scalar(
             select(
@@ -85,8 +85,8 @@ async def preview(
         )
 
     warnings, next_step = [], "Show this to the user. Call place_order after they say yes."
-    if reason and not acknowledged:
-        warnings.append(reason)
+    if reasons and not acknowledged:
+        warnings.extend(reasons)
         next_step = (
             "Ask the user to agree to this exact amount. After they say yes, call preview_order "
             f"again with acknowledged_total={cart.total}. place_order will refuse until then."
@@ -115,7 +115,7 @@ async def preview(
         expires_at=expires_at,
         cart=cart,
         delivery_address=user.profile.address,
-        needs_second_confirmation=bool(reason and not acknowledged),
+        needs_second_confirmation=bool(reasons and not acknowledged),
         warnings=warnings,
         next_step=next_step,
     )
@@ -140,11 +140,11 @@ async def place(session: AsyncSession, user: User, confirmation_id: str) -> Orde
     checked = _checked_cart(cart, user.profile)
     if _cart_hash(checked, user.profile) != confirmation.cart_hash:
         raise ServiceError("CART_CHANGED", "The cart or address changed after the preview.", again)
-    reason = _high_total_reason(checked.total, user.profile)
-    if reason and not confirmation.acknowledged:
+    reasons = _high_total_reasons(checked.total, user.profile)
+    if reasons and not confirmation.acknowledged:
         raise ServiceError(
             "NEEDS_RECONFIRMATION",
-            f"{reason} The user must agree a second time.",
+            f"{' '.join(reasons)} The user must agree a second time.",
             "Ask the user. After they say yes, call preview_order with "
             f"acknowledged_total={checked.total} and use the new confirmation id.",
         )

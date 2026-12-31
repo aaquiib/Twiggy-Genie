@@ -152,6 +152,26 @@ class Order(Base):
     )
 
 
+class SummaryReply(Base):
+    """What the user answered to an order summary and how it was read, to explain any order."""
+
+    __tablename__ = "summary_replies"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    conversation_id: Mapped[uuid.UUID]
+    confirmation_hash: Mapped[str | None]  # the summary, or nothing if none was open
+    total: Mapped[int | None]
+    reply: Mapped[str]
+    intent: Mapped[str]
+    decided_by: Mapped[str]  # button, old button, ai, rule or failed check
+    model: Mapped[str | None]
+    order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class OrderItem(Base):
     """Name and price are copied so old orders stay correct if the menu changes."""
 

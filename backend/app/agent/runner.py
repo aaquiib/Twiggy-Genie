@@ -19,9 +19,12 @@ from mcp.client.streamable_http import streamable_http_client
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+from app.agent.consent import NORMAL_DIGITS
 from app.agent.events import Event
-from app.agent.graph import NORMAL_DIGITS, TurnContext, build_graph
+from app.agent.graph import TurnContext, build_graph
+from app.agent.intent import intent_reader
 from app.agent.prompt import build_prompt, language_reminder
+from app.agent.records import save_order, save_reply
 from app.config import Settings, get_settings
 from app.db import SessionLocal
 from app.errors import ServiceError
@@ -64,6 +67,7 @@ class Agent:
         text: str,
         conversation_id: uuid.UUID,
         call: CallLanguage | None = None,
+        button: dict[str, str] | None = None,
     ) -> AsyncIterator[Event]:
         """Yield events for one turn. Closing the iterator stops the turn."""
         config = self._config(user, conversation_id)
@@ -77,7 +81,9 @@ class Agent:
         self._count_message(user)
         # The turn runs in its own task, so the MCP connection opens and closes in one place.
         events: asyncio.Queue[Event | None] = asyncio.Queue()
-        turn = asyncio.create_task(self._turn(user, token, text, call, config, events))
+        turn = asyncio.create_task(
+            self._turn(user, token, text, conversation_id, call, button, config, events)
+        )
         # The task itself frees the conversation. Cleanup code here could be cut short by Stop.
         self.busy[thread_id] = turn
         turn.add_done_callback(lambda _: self.busy.pop(thread_id))
@@ -88,16 +94,23 @@ class Agent:
         finally:
             turn.cancel()
 
-    async def _turn(self, user: User, token: str, text: str, call, config: dict, events) -> None:
+    async def _turn(
+        self, user: User, token: str, text: str, conversation_id, call, button, config, events
+    ) -> None:
+        reply_id = None
         usage = {"llm_calls": 0, "input_tokens": 0, "cached_tokens": 0, "output_tokens": 0}
         try:
             async with SessionLocal() as session:
                 prompt = await build_prompt(session, user, call)
             async with connect_mcp(token) as mcp:
-                message = HumanMessage(text, additional_kwargs={"call": call} if call else {})
+                kwargs = {"call": call, "button": button}
+                message = HumanMessage(
+                    text, additional_kwargs={key: value for key, value in kwargs.items() if value}
+                )
                 context = TurnContext(
                     mcp=mcp,
-                    tools=await load_mcp_tools(mcp),
+                    # Only code places orders, so the model is not given that tool.
+                    tools=[t for t in await load_mcp_tools(mcp) if t.name != "place_order"],
                     prompt=prompt,
                     reminder=language_reminder(call, text),
                 )
@@ -110,13 +123,14 @@ class Agent:
                 ):
                     if mode == "custom":
                         events.put_nowait(chunk)
-                    elif mode == "updates" and "think" in chunk:
-                        spent = chunk["think"]["messages"][-1].usage_metadata or {}
-                        usage["llm_calls"] += 1
-                        usage["input_tokens"] += spent.get("input_tokens", 0)
-                        cached = spent.get("input_token_details", {}).get("cache_read") or 0
-                        usage["cached_tokens"] += cached
-                        usage["output_tokens"] += spent.get("output_tokens", 0)
+                    elif chunk.get("think"):
+                        count(usage, chunk["think"]["messages"][-1].usage_metadata)
+                    elif chunk.get("read"):
+                        reading = chunk["read"]["messages"][-1].additional_kwargs["reading"]
+                        count(usage, reading.get("usage"))
+                        reply_id = await save_reply(user, conversation_id, text, reading)
+                    elif chunk.get("settle"):
+                        await save_order(reply_id, chunk["settle"]["messages"][-1])
         except Exception:
             log.exception("Chat turn failed")
             message = "Something went wrong on our side. Please send that again."
@@ -133,6 +147,15 @@ class Agent:
         if self.messages.total() >= settings.chat_messages_per_day:
             raise ServiceError("CHAT_LIMIT", "Genie is resting for today.", status=429)
         self.messages[user.id] += 1
+
+
+def count(usage: dict[str, int], spent: dict | None) -> None:
+    if not spent:
+        return
+    usage["llm_calls"] += 1
+    usage["input_tokens"] += spent.get("input_tokens", 0)
+    usage["cached_tokens"] += spent.get("input_token_details", {}).get("cache_read") or 0
+    usage["output_tokens"] += spent.get("output_tokens", 0)
 
 
 @asynccontextmanager
@@ -158,12 +181,13 @@ async def open_agent() -> AsyncIterator[Agent | None]:
         return
     try:
         model = create_model(settings)
+        read_intent = intent_reader(model)
     except Exception:  # a wrong chat setting must not take the shop and the MCP server down
         log.exception("The model settings do not work, so chat is turned off")
         yield None
         return
     async with open_memory() as memory:
-        yield Agent(build_graph(model, memory))
+        yield Agent(build_graph(model, memory, read_intent))
 
 
 def create_model(settings: Settings) -> BaseChatModel:

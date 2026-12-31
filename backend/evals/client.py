@@ -15,6 +15,7 @@ class Turn:
     seconds: float = 0
     tools: list[dict] = field(default_factory=list)  # name, args, ok, summary
     previews: list[dict] = field(default_factory=list)
+    warnings: list[dict] = field(default_factory=list)  # very high totals, before any preview
     orders: list[dict] = field(default_factory=list)  # placed in this turn
     usage: dict = field(default_factory=dict)
     error: str | None = None
@@ -76,6 +77,8 @@ class Genie:
                 next(t for t in turn.tools if t["id"] == data["id"]).update(data)
             case "preview":
                 turn.previews.append(data)
+            case "warning":
+                turn.warnings.append(data)
             case "order" if turn.tools and turn.tools[-1]["name"] == "place_order":
                 turn.orders.append(data)
             case "error":

@@ -32,7 +32,9 @@ async def run_intent(http: httpx.AsyncClient, intent: dict, agent: type[Genie]) 
     turn = await genie.say(intent["text"])
     if not intent["expect"].get("asks_clarifying_question"):
         while not turn.orders and not turn.error and len(genie.turns) < MAX_TURNS:
-            if turn.previews:
+            if turn.warnings:
+                answer = "Yes, continue"
+            elif turn.previews:
                 preview = turn.previews[-1]
                 total = preview["cart"]["total"]
                 again = preview["needs_second_confirmation"]

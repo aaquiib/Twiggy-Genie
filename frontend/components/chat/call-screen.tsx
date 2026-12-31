@@ -155,18 +155,30 @@ function Ticket({ chat }: { chat: ChatState }) {
   const order = reply?.orderIds.map((id) => chat.orders[id]).at(-1);
   const cart = order ?? reply?.preview?.cart;
   if (!cart) return null;
+  const warnings = order ? [] : (reply?.preview?.warnings ?? []);
   return (
-    <div className="mb-3 flex items-center gap-3 rounded-xl bg-cream px-4 py-2 text-ink">
-      <div className="min-w-0 flex-1 leading-snug">
-        <p className="truncate font-bold">
-          {cart.items.map(({ quantity, name }) => `${quantity} × ${name}`).join(", ")}
+    <div className="mb-3 rounded-xl bg-cream px-4 py-2 text-ink">
+      {warnings.map((warning) => (
+        <p
+          key={warning}
+          className="mb-2 flex items-start gap-2 rounded-md border-2 border-chilli bg-chilli-soft px-2 py-1.5 leading-snug font-bold text-chilli"
+        >
+          <Icon name="warning" className="size-5 shrink-0" />
+          {warning}
         </p>
-        <p className="truncate text-sm">
-          {order ? (order.status === "CANCELLED" ? "Cancelled, " : "Ordered from ") : "From "}
-          {cart.restaurant_name}
-        </p>
+      ))}
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1 leading-snug">
+          <p className="truncate font-bold">
+            {cart.items.map(({ quantity, name }) => `${quantity} × ${name}`).join(", ")}
+          </p>
+          <p className="truncate text-sm">
+            {order ? (order.status === "CANCELLED" ? "Cancelled, " : "Ordered from ") : "From "}
+            {cart.restaurant_name}
+          </p>
+        </div>
+        <p className="text-xl font-bold tabular-nums">{rupees(cart.total)}</p>
       </div>
-      <p className="text-xl font-bold tabular-nums">{rupees(cart.total)}</p>
     </div>
   );
 }

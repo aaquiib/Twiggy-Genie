@@ -73,7 +73,10 @@ async def chat(
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer)],
 ) -> StreamingResponse:
     conversation_id = data.conversation_id or uuid.uuid4()
-    events = agent.chat(user, credentials.credentials, data.message, conversation_id, data.call)
+    button = data.button.model_dump() if data.button else None
+    events = agent.chat(
+        user, credentials.credentials, data.message, conversation_id, data.call, button
+    )
     return event_stream(await with_first(events))
 
 

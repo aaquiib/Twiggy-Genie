@@ -42,6 +42,12 @@ export interface Preview {
   warnings: string[];
 }
 
+/** A tap on a summary's button. The server acts on it without reading the words. */
+export interface SummaryTap {
+  answer: "yes" | "no";
+  confirmation_id: string;
+}
+
 export type OrderStatus =
   | "PLACED"
   | "ACCEPTED"
@@ -80,6 +86,7 @@ export type ChatEvent =
   | { type: "tool_end"; data: { id: string; name: string; ok: boolean; summary: string } }
   | { type: "cart"; data: Cart }
   | { type: "preview"; data: Preview }
+  | { type: "warning"; data: Preview } // a very high total: agree to the amount first
   | { type: "order"; data: Order }
   | { type: "error"; data: { message: string } }
   | { type: "done"; data: unknown };

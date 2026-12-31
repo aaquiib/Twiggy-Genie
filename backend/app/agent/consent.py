@@ -1,46 +1,48 @@
-"""Decide in code, not by the model, whether the user really said yes to a preview."""
+"""Rules in code about what the user has agreed to. The model cannot talk its way past them."""
 
 import json
 import re
 import unicodedata
+from dataclasses import dataclass
 
-from langchain_core.messages import AnyMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 
+from app.config import get_settings
 
-def _words(text: str) -> list[str]:
-    """Lower-case words. NFC gives each Hindi letter one form, however it was typed or heard."""
-    text = unicodedata.normalize("NFC", text.lower())
-    return [word for word in re.split(r"[\s,.!?;:'\"।-]+", text) if word]
+NORMAL_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")  # as on the order cards
+# These tools leave an order summary open. After any other, the talk has moved on.
+KEEP_SUMMARY = {"view_cart", "track_order"}
 
-
-YES = set(
-    _words(
-        "yes yeah yep yup y ok okay sure confirm confirmed agree proceed ahead place order done "
-        "haan haanji han haa ha ji bilkul theek thik sahi kardo हाँ हां हा जी ठीक सही बिल्कुल बिलकुल "
-        "यस ओके ऑर्डर आर्डर ओडर ओरडर कन्फर्म कंफर्म"
-    )
+# Words that never belong to a plain yes. They can only stop an order, never place one.
+CHANGE_WORDS = set(
+    "but without except instead no not dont don't nahi nahin mat lekin magar bina "
+    "लेकिन मगर बिना नहीं मत".split()
 )
-FILLER = set(
-    _words(
-        "the it this that my please pls go do to i pay and now for me total of good looks sounds "
-        "great perfect thanks hai kar karo dijiye de lo है कर दो करो दीजिए दीजिये प्लीज प्लीज़ प्लेस"
-    )
+# In Hinglish "do" is "two", unless it ends a verb: "kar do" is "please do it".
+TWO = {"do", "दो"}
+VERBS = set(
+    "kar karo kardo order bhej bhejo mangwa mangao laga lagao de dedo la chahiye "
+    "कर करो ऑर्डर भेज भेजो मंगवा मंगाओ लगा दे चाहिए".split()
 )
 
 
-def is_yes(text: str, total: int) -> bool:
-    """True only for a plain yes. 'Yes, but make it two' is a change, not a yes."""
-    amounts = [
-        int(n.replace(",", "")) for n in re.findall(r"(?:₹|rs\.?|pay)\s*([\d,]*\d)", text, re.I)
-    ]
-    if any(amount != total for amount in amounts):
-        return False
-    # "haan, do kar do" is "yes, make it two". In Hindi, दो is part of "do it" only after कर.
-    if re.search(r"\bdo\s+kar|दो\s+कर|(?<!कर )दो", text, re.I):
-        return False
-    text = re.sub(r"(?:₹|\brs\.?)\s*[\d,]*\d|(?<=pay )[\d,]*\d", " ", text.lower())
-    words = _words(text)
-    return any(word in YES for word in words) and all(word in YES | FILLER for word in words)
+@dataclass
+class Summary:
+    """An order summary that waits for the user's answer."""
+
+    data: dict  # the result of preview_order
+    max_total: int | None  # the user's limit for this order
+    final: bool  # the user already agreed once to this high total
+
+    @property
+    def total(self) -> int:
+        return self.data["cart"]["total"]
+
+
+def only_warns(preview: dict) -> bool:
+    """Above the fixed limit, the user first agrees to the amount, and only then sees a summary."""
+    high = preview["cart"]["total"] > get_settings().reconfirm_above
+    return high and preview["needs_second_confirmation"]
 
 
 def _last_human(messages: list[AnyMessage]) -> int:
@@ -49,22 +51,70 @@ def _last_human(messages: list[AnyMessage]) -> int:
     )
 
 
-def agreed_preview(messages: list[AnyMessage]) -> dict | None:
-    """The preview that the user's latest message says yes to, if any."""
-    last_human = _last_human(messages)
-    # A yes counts only for a preview shown in the turn just before it.
-    for message in reversed(messages[:last_human]):
-        if isinstance(message, HumanMessage):
+def intent_of(message: AnyMessage) -> str | None:
+    """What a user message meant, if it answered a summary."""
+    return message.additional_kwargs.get("reading", {}).get("intent")
+
+
+def waiting_summary(messages: list[AnyMessage]) -> Summary | None:
+    """The summary that the user's latest message answers, if any.
+
+    It stays open while the user asks about it or is unclear. A change, a no or an order ends it.
+    """
+    calls = {
+        call["id"]: call["args"]
+        for message in messages
+        if isinstance(message, AIMessage)
+        for call in message.tool_calls
+    }
+    for message in reversed(messages[: _last_human(messages)]):
+        if isinstance(message, HumanMessage) and intent_of(message) not in ("Question", "Unclear"):
             return None
-        if (
-            isinstance(message, ToolMessage)
-            and message.name == "preview_order"
-            and message.status == "success"
-        ):
-            preview = json.loads(message.text)
-            said = messages[last_human].text
-            return preview if is_yes(said, preview["cart"]["total"]) else None
+        if not isinstance(message, ToolMessage) or message.status != "success":
+            continue
+        if message.name == "preview_order":
+            data, args = json.loads(message.text), calls.get(message.tool_call_id, {})
+            agreed = args.get("acknowledged_total") is not None
+            final = agreed and not data["needs_second_confirmation"]
+            return Summary(data, args.get("max_total"), final)
+        if message.name not in KEEP_SUMMARY:
+            return None
     return None
+
+
+def unclear_before(messages: list[AnyMessage]) -> int:
+    """How many replies in a row, before the latest one, were unclear."""
+    count = 0
+    for message in reversed(messages[: _last_human(messages)]):
+        if isinstance(message, HumanMessage):
+            if intent_of(message) != "Unclear":
+                break
+            count += 1
+    return count
+
+
+def not_a_plain_yes(reply: str, summary: Summary) -> str | None:
+    """What a reply must be instead of a Confirm, whatever the model read in it."""
+    text = unicodedata.normalize("NFC", reply.lower()).translate(NORMAL_DIGITS).replace("’", "'")
+    if "?" in text:
+        return "Question"
+    amounts = [_number(n) for n in re.findall(r"(?:₹|\brs\.?|\bpay)\s*(\d[\d,]*)", text)]
+    if any(amount != summary.total for amount in amounts):
+        return "Modify"
+    known = {summary.total}
+    for item in summary.data["cart"]["items"]:
+        known |= {item["quantity"], item["price"], item["line_total"]}
+    if any(_number(n) not in known for n in re.findall(r"\d[\d,]*", text)):
+        return "Modify"
+    words = re.split(r"[\s,.!;:\"।-]+", text)
+    for before, word, after in zip(["", *words], words, [*words[1:], ""], strict=False):
+        if word in TWO and after in VERBS and before not in VERBS:  # "do kar do": make it two
+            return "Modify"
+    return "Modify" if CHANGE_WORDS & set(words) else None
+
+
+def _number(text: str) -> int:
+    return int(text.replace(",", ""))
 
 
 def _searches(messages: list[AnyMessage]) -> list[dict]:

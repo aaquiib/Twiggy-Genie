@@ -5,7 +5,7 @@ import { api, ApiError } from "./api";
 import { chatReducer, emptyChat } from "./chat-state";
 import { isFinished } from "./format";
 import { getConversationId, setConversationId } from "./session";
-import type { CallLanguage, Cart, Order } from "./types";
+import type { CallLanguage, Cart, Order, SummaryTap } from "./types";
 import { stopSpeaking } from "./speech";
 
 const DROPPED = "The connection dropped. Check your cart and orders before you try again.";
@@ -71,18 +71,21 @@ export function useChat({ onCart, refreshCart }: Options) {
   useEffect(() => () => currentRun.current?.abort(), []); // on logout
 
   /** Send a message. It waits its turn unless it may interrupt the reply being written. */
-  async function send(text: string, { interrupt = false } = {}) {
+  async function send(
+    text: string,
+    { interrupt = false, button = null }: { interrupt?: boolean; button?: SummaryTap | null } = {},
+  ) {
     if (loading) return;
     if (currentRun.current && interrupt) {
       currentRun.current.abort();
       await finished.current;
     }
     if (currentRun.current) return;
-    finished.current = reply(text);
+    finished.current = reply(text, button);
     await finished.current;
   }
 
-  async function reply(text: string) {
+  async function reply(text: string, button: SummaryTap | null) {
     const run = new AbortController();
     currentRun.current = run;
     stopSpeaking();
@@ -91,7 +94,7 @@ export function useChat({ onCart, refreshCart }: Options) {
     let complete = false;
     let error: string | null = null;
     try {
-      const events = api.sendChat(text, getConversationId(), call.current, run.signal);
+      const events = api.sendChat(text, getConversationId(), call.current, button, run.signal);
       for await (const event of events) {
         if (run.signal.aborted) break;
         if (event.type === "conversation") setConversationId(event.data.conversation_id);

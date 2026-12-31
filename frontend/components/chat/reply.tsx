@@ -12,7 +12,7 @@ import { ToolTrace } from "./tool-trace";
 export function Reply({ message, index }: { message: AssistantMessage; index: number }) {
   const { cart, chat } = useShop();
   const { messages, orders } = chat.state;
-  const { text, tools, preview, orderIds, status, error } = message;
+  const { text, tools, preview, onlyWarning, orderIds, status, error } = message;
   const question = messages[index - 1];
   // Sending again is only safe if no tool ran, or a dish could be added twice.
   const canRetry = tools.length === 0 && index === messages.length - 1 && question?.role === "user";
@@ -30,9 +30,10 @@ export function Reply({ message, index }: { message: AssistantMessage; index: nu
       {preview && (
         <PreviewCard
           preview={preview}
+          onlyWarning={onlyWarning}
           state={previewState(chat.state, index, preview, cart.cart && keyOf(cart.cart))}
           disabled={chat.streaming}
-          onReply={(reply) => void chat.send(reply)}
+          onReply={(reply, button) => void chat.send(reply, { button })}
         />
       )}
       {orderIds.map((id) => (

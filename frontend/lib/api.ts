@@ -2,7 +2,7 @@
 
 import { getToken, signOut } from "./session";
 import { readEvents } from "./sse";
-import type { CallLanguage, Cart, ChatEvent, HistoryMessage, Order, Profile, ProfileIn } from "./types";
+import type { CallLanguage, Cart, ChatEvent, HistoryMessage, Order, Profile, ProfileIn, SummaryTap } from "./types";
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
@@ -125,9 +125,10 @@ export const api = {
     message: string,
     conversationId: string | null,
     call: CallLanguage | null,
+    button: SummaryTap | null,
     signal: AbortSignal,
   ): AsyncGenerator<ChatEvent> {
-    const body = { message, conversation_id: conversationId, call };
+    const body = { message, conversation_id: conversationId, call, button };
     for await (const { event, data } of events("/api/chat", { method: "POST", body, signal })) {
       yield { type: event, data: JSON.parse(data) } as ChatEvent;
     }

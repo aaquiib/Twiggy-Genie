@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from app.agent.consent import only_warns
+
 Event = tuple[str, dict[str, Any]]
 PING: Event = ("ping", {})
 EMPTY_CART = {
@@ -18,7 +20,7 @@ def result_events(name: str, data: dict[str, Any]) -> list[Event]:
     if name in ("add_to_cart", "update_cart_item", "view_cart"):
         return [("cart", EMPTY_CART | data)]
     if name == "preview_order":
-        return [("cart", data["cart"]), ("preview", data)]
+        return [("cart", data["cart"]), ("warning" if only_warns(data) else "preview", data)]
     if name == "place_order":
         return [("cart", EMPTY_CART), ("order", data)]
     if name in ("track_order", "cancel_order"):
@@ -40,6 +42,8 @@ def summarize(name: str, ok: bool, text: str, data: dict[str, Any]) -> str:
         case "add_to_cart" | "update_cart_item" | "view_cart":
             count = sum(item["quantity"] for item in data["items"])
             return f"{count} items, ₹{data['total']}" if count else "Cart is empty"
+        case "preview_order" if only_warns(data):
+            return f"₹{data['cart']['total']:,} is a high total, so Genie asks first"
         case "preview_order":
             return f"Ready to confirm: ₹{data['cart']['total']}"
         case _:

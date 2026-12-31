@@ -21,6 +21,8 @@ export interface AssistantMessage {
   text: string;
   tools: ToolCall[];
   preview: Preview | null;
+  /** The total is very high, so ask about the amount before showing the summary. */
+  onlyWarning: boolean;
   orderIds: string[];
   status: "streaming" | "done" | "stopped" | "failed";
   error: string | null;
@@ -120,8 +122,13 @@ function applyEvent(state: ChatState, event: ChatEvent): ChatState {
         ),
       }));
     }
+    case "warning":
     case "preview":
-      return updateReply(state, (reply) => ({ ...reply, preview: event.data }));
+      return updateReply(state, (reply) => ({
+        ...reply,
+        preview: event.data,
+        onlyWarning: event.type === "warning",
+      }));
     case "order":
       return showOrder(state, event.data);
     default:
@@ -135,6 +142,7 @@ function newReply(): AssistantMessage {
     text: "",
     tools: [],
     preview: null,
+    onlyWarning: false,
     orderIds: [],
     status: "done",
     error: null,

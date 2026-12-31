@@ -216,10 +216,18 @@ class PlaceIn(BaseModel):
 CallLanguage = Literal["english", "hindi", "hinglish"]
 
 
+class ButtonIn(BaseModel):
+    """A tap on an order summary. Unlike words, it needs no reading."""
+
+    answer: Literal["yes", "no"]
+    confirmation_id: Annotated[str, StringConstraints(max_length=100)]
+
+
 class ChatIn(BaseModel):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
     conversation_id: uuid.UUID | None = None
     call: CallLanguage | None = None  # set while the user is on a call with Genie
+    button: ButtonIn | None = None  # set if the message comes from a summary's button
 
 
 class SpeakIn(BaseModel):
